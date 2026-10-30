@@ -14,6 +14,7 @@
 
 #include "ElasticityTensorTools.h"
 #include "Material.h"
+#include <cmath>
 
 registerMooseObject("RedbackApp", RedbackStressDivergenceTensors);
 
@@ -21,6 +22,9 @@ InputParameters
 RedbackStressDivergenceTensors::validParams()
 {
   InputParameters params = Kernel::validParams();
+  params.addParam<bool>("finite_strain_reference", false,
+                       "Assemble first Piola stress on the reference mesh. Jacobian_mult must "
+                       "contain the additive derivative of Cauchy stress with respect to F.");
   params.addRequiredParam<unsigned int>("component",
                                         "An integer corresponding to the direction the variable "
                                         "this kernel acts in. (0 for x, 1 for y, 2 for z)");
@@ -41,6 +45,10 @@ RedbackStressDivergenceTensors::validParams()
 
 RedbackStressDivergenceTensors::RedbackStressDivergenceTensors(const InputParameters & parameters)
   : Kernel(parameters),
+    _finite_strain_reference(getParam<bool>("finite_strain_reference")),
+    _grad_disp_x(coupledGradient("disp_x")),
+    _grad_disp_y(coupledGradient("disp_y")),
+    _grad_disp_z(coupledGradient("disp_z")),
     _pore_pres(coupledValue("pore_pres")),
 
     _stress(getMaterialProperty<RankTwoTensor>("stress" +
@@ -66,11 +74,74 @@ RedbackStressDivergenceTensors::RedbackStressDivergenceTensors(const InputParame
 
     _gravity_term(getMaterialProperty<RealVectorValue>("mixture_gravity_term"))
 {
+  if (_finite_strain_reference && getParam<bool>("use_displaced_mesh"))
+    paramError("use_displaced_mesh", "First Piola assembly requires the reference mesh.");
+}
+
+RankTwoTensor
+RedbackStressDivergenceTensors::deformationGradient() const
+{
+  RankTwoTensor F = RankTwoTensor::initializeFromRows(
+      _grad_disp_x[_qp], _grad_disp_y[_qp], _grad_disp_z[_qp]);
+  F.addIa(1.0);
+  if (!std::isfinite(F.det()) || F.det() <= 0.0)
+    mooseException("Reference stress-divergence: det(F) must remain positive.");
+  return F;
+}
+
+RankTwoTensor
+RedbackStressDivergenceTensors::totalCauchyStress() const
+{
+  RankTwoTensor sigma = _stress[_qp];
+  if (_pore_pres_coupled)
+    sigma.addIa(-_biot_coeff[_qp] * _pore_pres[_qp]);
+  return sigma;
+}
+
+Real
+RedbackStressDivergenceTensors::stressResidual()
+{
+  RankTwoTensor stress = totalCauchyStress();
+  if (_finite_strain_reference)
+  {
+    const RankTwoTensor F = deformationGradient();
+    stress = F.det() * stress * F.inverse().transpose();
+  }
+  return stress.row(_component) * _grad_test[_i][_qp];
+}
+
+Real
+RedbackStressDivergenceTensors::displacementJacobian(unsigned int component)
+{
+  if (!_finite_strain_reference)
+    return ElasticityTensorTools::elasticJacobian(
+        _Jacobian_mult[_qp], _component, component, _grad_test[_i][_qp], _grad_phi[_j][_qp]);
+  const RankTwoTensor F = deformationGradient();
+  const RankTwoTensor inverse = F.inverse();
+  const RankTwoTensor inverse_transpose = inverse.transpose();
+  const RankTwoTensor sigma = totalCauchyStress();
+  RankTwoTensor delta_F, delta_sigma;
+  delta_F.zero();
+  delta_sigma.zero();
+  for (unsigned int L = 0; L < _mesh.dimension(); ++L)
+  {
+    delta_F(component, L) = _grad_phi[_j][_qp](L);
+    for (unsigned int a = 0; a < 3; ++a)
+      for (unsigned int b = 0; b < 3; ++b)
+        delta_sigma(a, b) += _Jacobian_mult[_qp](a, b, component, L) * delta_F(component, L);
+  }
+  const RankTwoTensor delta_P = F.det() *
+      ((inverse * delta_F).trace() * sigma * inverse_transpose +
+       delta_sigma * inverse_transpose -
+       sigma * inverse_transpose * delta_F.transpose() * inverse_transpose);
+  return delta_P.row(_component) * _grad_test[_i][_qp];
 }
 
 Real
 RedbackStressDivergenceTensors::computeQpResidual()
 {
+  if (_finite_strain_reference)
+    return stressResidual() - _gravity_term[_qp](_component) * _test[_i][_qp];
   /* Handling the case where pore pressure is active. In this case pore pressure
    * is not depending on displacements (incompressible case) and the stresses of
    * TensorMechanics are now effective stresses
@@ -107,6 +178,8 @@ RedbackStressDivergenceTensors::computeQpResidual()
 Real
 RedbackStressDivergenceTensors::computeQpJacobian()
 {
+  if (_finite_strain_reference)
+    return displacementJacobian(_component);
   return ElasticityTensorTools::elasticJacobian(
       _Jacobian_mult[_qp], _component, _component, _grad_test[_i][_qp], _grad_phi[_j][_qp]);
   /*Real result = ElasticityTensorTools::elasticJacobian(_Jacobian_mult[_qp], _component,
@@ -144,12 +217,14 @@ RedbackStressDivergenceTensors::computeQpOffDiagJacobian(unsigned int jvar)
   //  porepressure_term = _phi[_j][_qp]*_grad_test[_i][_qp](_component);
 
   if (active)
-    return ElasticityTensorTools::elasticJacobian(_Jacobian_mult[_qp],
-                                                  _component,
-                                                  coupled_component,
-                                                  _grad_test[_i][_qp],
-                                                  _grad_phi[_j][_qp]) +
-           porepressure_term; // (porepressure_term = 0 here)
+    return displacementJacobian(coupled_component) + porepressure_term;
+
+  if (_finite_strain_reference && _pore_pres_coupled && jvar == _porepressure_var)
+  {
+    const RankTwoTensor F = deformationGradient();
+    return -F.det() * _biot_coeff[_qp] * _phi[_j][_qp] *
+           (F.inverse().transpose().row(_component) * _grad_test[_i][_qp]);
+  }
 
   if (_temp_coupled && jvar == _temp_var)
   {

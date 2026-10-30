@@ -1,0 +1,95 @@
+[Tests]
+  [tempered_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Initialized closure differentiates the constitutive, Piola and evolving TFEM responses consistently.'
+  []
+  [saturated_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/geometry/J_min=.001'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Initialized contact has a consistent tangent in the saturated TFEM branch.'
+  []
+  [reject_frictional_scalar_state]
+    type = RunException
+    input = jacobian.i
+    cli_args = 'Materials/contact/friction_model=elastic'
+    expect_err = 'tangential and rate-state transfer is not implemented'
+    requirement = 'Scalar initialization must not silently discard frictional state.'
+  []
+  [reject_invalid_closure]
+    type = RunException
+    input = jacobian.i
+    cli_args = 'Materials/contact/initial_contact_closure=1'
+    expect_err = 'initial_contact_closure must be finite'
+    requirement = 'Initialization requires a positive effective reference stretch.'
+  []
+  [nonlinear_tempered_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=2 Materials/contact/height_stiffening_exponent=2'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
+  []
+  [nonlinear_saturated_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=2 Materials/contact/height_stiffening_exponent=2 Materials/geometry/J_min=.001'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
+  []
+  [nonlinear_unstiffened_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=.0001 Materials/contact/height_stiffening_exponent=2'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
+  []
+  [nonlinear_exponent_one_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=2 Materials/contact/height_stiffening_exponent=1'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
+  []
+  [nonlinear_capped_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=2 Materials/contact/height_stiffening_exponent=2 Materials/contact/max_penalty_to_bulk_ratio=1 Materials/contact/neighbor_youngs_modulus=1000'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
+  []
+  [nonlinear_hmin_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=2 Materials/contact/height_stiffening_exponent=2 Materials/contact/h0_method=hmin'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
+  []
+  [nonlinear_radius_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=2 Materials/contact/height_stiffening_exponent=2 Materials/contact/h0_method=equivalent_radius'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
+  []
+  [nonlinear_y_extent_initialized_tangent]
+    type = PetscJacobianTester
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=2 Materials/contact/height_stiffening_exponent=2 Materials/contact/h0_method=y_extent'
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
+  []
+[]

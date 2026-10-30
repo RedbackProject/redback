@@ -11,10 +11,12 @@
 /****************************************************************/
 
 #include "Function.h"
+#include "IndexedPiecewiseConstantFromCSV.h"
 #include "MooseException.h"
 #include "MooseMesh.h"
 #include "RedbackMechMaterial.h"
 #include "libmesh/quadrature.h"
+#include "libmesh/elem.h"
 
 /**
 RedbackMechMaterial integrates the rate dependent plasticity model of Perzyna
@@ -39,6 +41,14 @@ InputParameters
 RedbackMechMaterial::validParams()
 {
   InputParameters params = Material::validParams();
+  params.addParam<bool>("finite_strain_reference", false,
+                       "Use polar/logarithmic incremental kinematics and a consistent additive "
+                       "Cauchy-stress tangent for reference Piola assembly on TRI3/TET4.");
+  params.addRangeCheckedParam<Real>("reference_tangent_perturbation", 1e-6,
+                                    "reference_tangent_perturbation > 0",
+                                    "Finite-difference increment for the reference stress tangent.");
+  params.addParam<FunctionName>("initial_eqv_plastic_strain",
+                               "Transferred accumulated equivalent plastic strain.");
 
   // Copy-paste from SolidMechanicsMaterial.C
   params.addRequiredCoupledVar("disp_x", "The x displacement");
@@ -108,6 +118,12 @@ RedbackMechMaterial::validParams()
                         "zz components respectively.  If not provided, all components of the "
                         "initial stress will be zero");
   params.addParam<std::vector<FunctionName>>(
+                        "initial_total_strain", {},
+                        "A list of functions describing the initial total strain. If provided, there "
+                        "must be 9 of these, corresponding to the xx, yx, zx, xy, yy, zy, xz, yz, "
+                        "zz components respectively. If not provided, all components of the "
+                        "initial total strain will be zero");
+  params.addParam<std::vector<FunctionName>>(
                         "initial_plastic_strain", {},
                         "A list of functions describing the initial plastic strain. If provided, there "
                         "must be 9 of these, corresponding to the xx, yx, zx, xy, yy, zy, xz, yz, "
@@ -124,6 +140,10 @@ RedbackMechMaterial::validParams()
 
 RedbackMechMaterial::RedbackMechMaterial(const InputParameters & parameters)
   : Material(parameters),
+    _finite_strain_reference(getParam<bool>("finite_strain_reference")),
+    _reference_tangent_perturbation(getParam<Real>("reference_tangent_perturbation")),
+    _initial_eqv_function(isParamValid("initial_eqv_plastic_strain")
+                              ? &getFunction("initial_eqv_plastic_strain") : nullptr),
     // Copy-paste from TensorMechanicsMaterial.C
     _grad_disp_x(coupledGradient("disp_x")),
     _grad_disp_y(coupledGradient("disp_y")),
@@ -231,8 +251,9 @@ RedbackMechMaterial::RedbackMechMaterial(const InputParameters & parameters)
                                        // elasticity tensor.
   _Cijkl.fillFromInputVector(input_vector, (RankFourTensor::FillMethod)(int)fill_method);
 
-  // Initial stress
-  _initial_stress = InitialTensorFunction("initial_stress");
+  // Initial stressses and strains
+  _initial_stress         = InitialTensorFunction("initial_stress");
+  _initial_total_strain   = InitialTensorFunction("initial_total_strain");
   _initial_elastic_strain = InitialTensorFunction("initial_elastic_strain");
   _initial_plastic_strain = InitialTensorFunction("initial_plastic_strain");
 
@@ -273,31 +294,49 @@ RedbackMechMaterial::initQpStatefulProperties()
   _stress[_qp].zero();
   _plastic_strain[_qp].zero();
 
+  // Verified bulk history is addressed by this imported element's ID, not by
+  // the quadrature point's nearest centroid. Other user functions keep their
+  // original spatial behavior.
+  const auto initial_value = [this](const Function * function) {
+    const auto * indexed = dynamic_cast<const IndexedPiecewiseConstantFromCSV *>(function);
+    return indexed && indexed->hasElementMapping() ? indexed->elementValue(*_current_elem)
+                                                 : function->value(_t, _q_point[_qp]);
+  };
+
   // Add the initial stress, elastic_strain and plastic_strain
   if (_initial_stress.size() == 3 * 3)
     for (unsigned i = 0; i < 3; ++i)
       for (unsigned j = 0; j < 3; ++j)
-        _stress[_qp](i, j) = _initial_stress[i * 3 + j]->value(_t, _q_point[_qp]);
+        _stress[_qp](i, j) = initial_value(_initial_stress[i * 3 + j]);
   if (_initial_elastic_strain.size() == 3 * 3)
     for (unsigned i = 0; i < 3; ++i)
       for (unsigned j = 0; j < 3; ++j)
-        _elastic_strain[_qp](i, j) = _initial_elastic_strain[i * 3 + j]->value(_t, _q_point[_qp]);
+        _elastic_strain[_qp](i, j) = initial_value(_initial_elastic_strain[i * 3 + j]);
   if (_initial_plastic_strain.size() == 3 * 3)
     for (unsigned i = 0; i < 3; ++i)
       for (unsigned j = 0; j < 3; ++j)
-        _plastic_strain[_qp](i, j) = _initial_plastic_strain[i * 3 + j]->value(_t, _q_point[_qp]);
-
-  _eqv_plastic_strain[_qp] = 0.0;
-  // if (_initial_plastic_strain.size() == 3 * 3)
-  // {
-  //   RankTwoTensor plastic_strain = _plastic_strain[_qp];
-  //   RankTwoTensor mean_part = (plastic_strain.trace() / 3.0) * RankTwoTensor::identity();
-  //   RankTwoTensor dp = plastic_strain - mean_part;
-
-  //   _eqv_plastic_strain[_qp] = std::sqrt(2.0 / 3.0) * dp.L2norm();
-  // }
+        _plastic_strain[_qp](i, j) = initial_value(_initial_plastic_strain[i * 3 + j]);
+  if (_initial_total_strain.size() == 3 * 3)
+    for (unsigned i = 0; i < 3; ++i)
+      for (unsigned j = 0; j < 3; ++j)
+        _total_strain[_qp](i, j) = initial_value(_initial_total_strain[i * 3 + j]);
+  
+  // Initial equivalent plastic strain
+  if (_initial_plastic_strain.size() == 3 * 3)
+  {
+    RankTwoTensor plastic_strain = _plastic_strain[_qp];
+    RankTwoTensor mean_part = (plastic_strain.trace() / 3.0) * RankTwoTensor::Identity();
+    RankTwoTensor dp = plastic_strain - mean_part;
+    _eqv_plastic_strain[_qp] = std::sqrt(2.0 / 3.0) * dp.L2norm();
+  }
+  else
+  {
+    _eqv_plastic_strain[_qp] = 0.0;
+  }
 
   _elasticity_tensor[_qp].zero();
+  if (_initial_eqv_function)
+    _eqv_plastic_strain[_qp] = initial_value(_initial_eqv_function);
   _Jacobian_mult[_qp].zero();
   _strain_rate[_qp].zero();
   _strain_increment[_qp].zero();
@@ -305,8 +344,10 @@ RedbackMechMaterial::initQpStatefulProperties()
   _dfgrd[_qp].zero();
 
   // Redback properties
+  // to do -> should we add all those properties?
   _mises_stress[_qp] = getSigEqv(_stress[_qp]);
   _mean_stress[_qp] = _stress[_qp].trace() / 3.0;
+
   _mises_strain_rate[_qp] = 0;
   _volumetric_strain[_qp] = 0;
   _volumetric_strain_rate[_qp] = 0;
@@ -326,13 +367,64 @@ RedbackMechMaterial::initQpStatefulProperties()
 void
 RedbackMechMaterial::computeProperties()
 {
+  if (_finite_strain_reference &&
+      (_current_elem->n_nodes() != _mesh.dimension() + 1 ||
+       _current_elem->default_order() != FIRST))
+    mooseError("Reference finite-strain Redback material currently supports only TRI3/TET4.");
   computeStrain();
   for (_qp = 0; _qp < _qrule->n_points(); ++_qp)
   {
     stepInitQpProperties();
     computeQpElasticityTensor();
     computeQpStress();
+    if (_finite_strain_reference && _fe_problem.currentlyComputingJacobian())
+      computeReferenceTangent();
   }
+}
+
+RankTwoTensor
+RedbackMechMaterial::trialCauchyStress(const RankTwoTensor & F)
+{
+  if (F.det() <= 0.0)
+    mooseException("Reference material tangent: det(F) must remain positive.");
+  RankTwoTensor old_F = RankTwoTensor::initializeFromRows(
+      _grad_disp_x_old[_qp], _grad_disp_y_old[_qp], _grad_disp_z_old[_qp]);
+  old_F.addIa(1.0);
+  computeQpStrain(F * old_F.inverse());
+  RankTwoTensor dp = _plastic_strain_old[_qp], sigma;
+  Real p_y = 0.0, q_y = 0.0;
+  returnMap(_stress_old[_qp], _strain_increment[_qp], _elasticity_tensor[_qp],
+            dp, sigma, p_y, q_y);
+  return _rotation_increment[_qp] * sigma * _rotation_increment[_qp].transpose();
+}
+
+void
+RedbackMechMaterial::computeReferenceTangent()
+{
+  const RankTwoTensor increment = _strain_increment[_qp];
+  const RankTwoTensor rate = _strain_rate[_qp];
+  const RankTwoTensor rotation = _rotation_increment[_qp];
+  const Real iterations = _returnmap_iter[_qp];
+  const RankTwoTensor F = _dfgrd[_qp];
+  const Real eps = _reference_tangent_perturbation;
+  _Jacobian_mult[_qp].zero();
+  for (unsigned int k = 0; k < _mesh.dimension(); ++k)
+    for (unsigned int L = 0; L < _mesh.dimension(); ++L)
+    {
+      RankTwoTensor plus = F, minus = F;
+      plus(k, L) += eps;
+      minus(k, L) -= eps;
+      const RankTwoTensor derivative =
+          (trialCauchyStress(plus) - trialCauchyStress(minus)) / (2.0 * eps);
+      for (unsigned int i = 0; i < 3; ++i)
+        for (unsigned int j = 0; j < 3; ++j)
+          _Jacobian_mult[_qp](i, j, k, L) = derivative(i, j);
+    }
+  // Trials read old history and must not replace the accepted current state.
+  _strain_increment[_qp] = increment;
+  _strain_rate[_qp] = rate;
+  _rotation_increment[_qp] = rotation;
+  _returnmap_iter[_qp] = iterations;
 }
 
 void
@@ -429,6 +521,9 @@ RedbackMechMaterial::computeQpStress()
 
   // Evaluate and update current equivalent and volumetric plastic strain
   _eqv_plastic_strain[_qp] = std::pow(2.0 / 3.0, 0.5) * dp.L2norm();
+  if (_finite_strain_reference)
+    _eqv_plastic_strain[_qp] = _eqv_plastic_strain_old[_qp] +
+        std::sqrt(2.0 / 3.0) * (dp - _plastic_strain_old[_qp]).L2norm();
   _volumetric_strain[_qp] = dp.trace();
 
   // Calculate elastic strain increment
@@ -651,6 +746,37 @@ RedbackMechMaterial::computeRedbackTerms(RankTwoTensor & sig, Real q_y, Real p_y
 void
 RedbackMechMaterial::computeQpStrain(const RankTwoTensor & Fhat)
 {
+  if (_finite_strain_reference)
+  {
+    if (Fhat.det() <= 0.0)
+      mooseException("Reference finite strain: det(incremental F) must remain positive.");
+    std::vector<Real> eigenvalues;
+    RankTwoTensor eigenvectors;
+    (Fhat.transpose() * Fhat).symmetricEigenvaluesEigenvectors(eigenvalues, eigenvectors);
+    RankTwoTensor log_stretch, inverse_stretch;
+    log_stretch.zero();
+    inverse_stretch.zero();
+    for (unsigned int a = 0; a < 3; ++a)
+    {
+      if (eigenvalues[a] <= 0.0)
+        mooseException("Reference finite strain: non-positive stretch eigenvalue.");
+      for (unsigned int i = 0; i < 3; ++i)
+        for (unsigned int j = 0; j < 3; ++j)
+        {
+          const Real projection = eigenvectors(i, a) * eigenvectors(j, a);
+          log_stretch(i, j) += 0.5 * std::log(eigenvalues[a]) * projection;
+          inverse_stretch(i, j) += projection / std::sqrt(eigenvalues[a]);
+        }
+    }
+    _rotation_increment[_qp] = Fhat * inverse_stretch;
+    _strain_increment[_qp] = log_stretch;
+    _strain_increment[_qp].addIa(-_solid_thermal_expansion[_qp] * (_T[_qp] - _T_old[_qp]));
+    if (_dt > 0.0)
+      _strain_rate[_qp] = _strain_increment[_qp] / _dt;
+    else
+      _strain_rate[_qp].zero();
+    return;
+  }
   // Cinv - I = A A^T - A - A^T;
   RankTwoTensor A; // A = I - Fhatinv
   A.addIa(1.0);
@@ -760,6 +886,8 @@ RedbackMechMaterial::returnMap(const RankTwoTensor & sig_old,
   bool is_first_plastic; // is_plastic the first time it's called
 
   Real eqvpstrain = std::pow(2.0 / 3.0, 0.5) * dp.L2norm();
+  if (_finite_strain_reference)
+    eqvpstrain = _eqv_plastic_strain_old[_qp];
   Real yield_stress = getYieldStress(eqvpstrain);
 
   // calculate the term _exponential = -Q_{mech}/(RT) with Q_{mech} = E_0 + p'c
@@ -851,6 +979,9 @@ RedbackMechMaterial::returnMap(const RankTwoTensor & sig_old,
     _returnmap_iter[_qp] = iter;
     dpn = dp + delta_dp;
     eqvpstrain = std::pow(2.0 / 3.0, 0.5) * dpn.L2norm();
+    if (_finite_strain_reference)
+      eqvpstrain = _eqv_plastic_strain_old[_qp] +
+          std::sqrt(2.0 / 3.0) * (dpn - dp).L2norm();
     Real yield_stress_prev = yield_stress;
     yield_stress = getYieldStress(eqvpstrain);
     err3 = std::abs(yield_stress - yield_stress_prev);

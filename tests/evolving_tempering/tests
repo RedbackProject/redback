@@ -1,0 +1,73 @@
+[Tests]
+  [jac_2d_compression_0.1]
+    type = PetscJacobianTester
+    input = jac_2d_compression_0.1.i
+    turn_off_exodus_output = false
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'The reference contact operator differentiates evolving scalar tempering in all displacement blocks.'
+  []
+  [jac_2d_compression_2]
+    type = PetscJacobianTester
+    input = jac_2d_compression_2.i
+    turn_off_exodus_output = false
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'The reference contact operator differentiates evolving scalar tempering in all displacement blocks.'
+  []
+  [jac_2d_shear_0.1]
+    type = PetscJacobianTester
+    input = jac_2d_shear_0.1.i
+    turn_off_exodus_output = false
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'The reference contact operator differentiates evolving scalar tempering in all displacement blocks.'
+  []
+  [jac_2d_shear_2]
+    type = PetscJacobianTester
+    input = jac_2d_shear_2.i
+    turn_off_exodus_output = false
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'The reference contact operator differentiates evolving scalar tempering in all displacement blocks.'
+  []
+  [jac_3d_compression_0.1]
+    type = PetscJacobianTester
+    input = jac_3d_compression_0.1.i
+    turn_off_exodus_output = false
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'The reference contact operator differentiates evolving scalar tempering in all displacement blocks.'
+  []
+  [jac_3d_compression_2]
+    type = PetscJacobianTester
+    input = jac_3d_compression_2.i
+    turn_off_exodus_output = false
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'The reference contact operator differentiates evolving scalar tempering in all displacement blocks.'
+  []
+  [jac_3d_shear_0.1]
+    type = PetscJacobianTester
+    input = jac_3d_shear_0.1.i
+    turn_off_exodus_output = false
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'The reference contact operator differentiates evolving scalar tempering in all displacement blocks.'
+  []
+  [jac_3d_shear_2]
+    type = PetscJacobianTester
+    input = jac_3d_shear_2.i
+    turn_off_exodus_output = false
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'The reference contact operator differentiates evolving scalar tempering in all displacement blocks.'
+  []
+  [distinct_mechanics_action_names]
+    type = PetscJacobianTester
+    input = action_names.i
+    ratio_tol = 1e-5
+    difference_tol = .1
+    requirement = 'Bulk and contact mechanics actions create distinct kernel names and consistent operators.'
+  []
+[]

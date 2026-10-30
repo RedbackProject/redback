@@ -32,6 +32,14 @@ public:
   static InputParameters validParams();
 
 protected:
+  Real stressResidual();
+  Real displacementJacobian(unsigned int component);
+  RankTwoTensor deformationGradient() const;
+  RankTwoTensor totalCauchyStress() const;
+  const bool _finite_strain_reference;
+  const VariableGradient & _grad_disp_x;
+  const VariableGradient & _grad_disp_y;
+  const VariableGradient & _grad_disp_z;
   virtual Real computeQpResidual();
   virtual Real computeQpJacobian();
   virtual Real computeQpOffDiagJacobian(unsigned int jvar);
@@ -47,7 +55,7 @@ protected:
 
   const MaterialProperty<Real> & _biot_coeff;
 
-private:
+protected:
   const bool _xdisp_coupled;
   const bool _ydisp_coupled;
   const bool _zdisp_coupled;

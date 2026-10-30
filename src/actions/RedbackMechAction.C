@@ -15,6 +15,7 @@
 #include "FEProblem.h"
 #include "Factory.h"
 #include "Parser.h"
+#include <algorithm>
 
 registerMooseAction("RedbackApp", RedbackMechAction, "add_kernel");
 
@@ -22,6 +23,9 @@ InputParameters
 RedbackMechAction::validParams()
 {
   InputParameters params = Action::validParams();
+  params.addParam<bool>("finite_strain_reference", false,
+                       "Use reference first-Piola assembly with a compatible material tangent.");
+  params.addParam<std::vector<AuxVariableName>>("save_in", {}, "Save internal residuals by component.");
   params.addParam<NonlinearVariableName>("disp_x", "", "The x displacement");
   params.addParam<NonlinearVariableName>("disp_y", "", "The y displacement");
   params.addParam<NonlinearVariableName>("disp_z", "", "The z displacement");
@@ -112,8 +116,10 @@ RedbackMechAction::act()
 
     // Create divergence objects
     std::string short_name(_name);
-    // Chop off "TensorMechanics/"
-    short_name.erase(0, 15);
+    // Modern Action names can already be the short name. Fixed-length prefix
+    // removal erased both "solid" and "legacy_contact", creating duplicates.
+    std::replace(short_name.begin(), short_name.end(), '/', '_');
+    short_name += "_";
 
     InputParameters params = _factory.getValidParams(type);
     for (unsigned int j = 0; j < num_coupled; ++j)
@@ -123,6 +129,7 @@ RedbackMechAction::act()
     }
 
     params.set<bool>("use_displaced_mesh") = getParam<bool>("use_displaced_mesh");
+    params.set<bool>("finite_strain_reference") = getParam<bool>("finite_strain_reference");
     params.set<std::string>("appended_property_name") =
         getParam<std::string>("appended_property_name");
 
@@ -152,6 +159,13 @@ RedbackMechAction::act()
       params.set<std::vector<SubdomainName>>("block") = _subdomain_names;
       params.set<unsigned int>("component") = i;
       params.set<NonlinearVariableName>("variable") = vars[i];
+      const auto & saved = getParam<std::vector<AuxVariableName>>("save_in");
+      if (!saved.empty())
+      {
+        if (saved.size() != dim)
+          paramError("save_in", "Supply one reaction variable per displacement component.");
+        params.set<std::vector<AuxVariableName>>("save_in") = {saved[i]};
+      }
 
       _problem->addKernel(type, name.str(), params);
     }

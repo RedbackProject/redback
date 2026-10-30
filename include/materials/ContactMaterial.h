@@ -11,6 +11,8 @@
 /*            See COPYRIGHT for full restrictions               */
 /****************************************************************/
 
+#pragma once
+
 #include "Material.h"
 #include "RankTwoTensor.h"
 #include "RankFourTensor.h"
@@ -22,18 +24,39 @@ public:
   ContactMaterial(const InputParameters & parameters);
 
 protected:
+  enum class ContactTopology
+  {
+    Interface,
+    Embedded,
+    Invalid
+  };
+
+  struct ContactTopologyInfo
+  {
+    ContactTopology topology;
+    Point normal;
+  };
+
   virtual void computeQpProperties() override;
   virtual void initQpStatefulProperties() override;
   RankTwoTensor computeDeformationGradient() const;
-  RankTwoTensor computeCauchyStress(const RankTwoTensor & F) const;
-  RankFourTensor computeNumericalTangent(const RankTwoTensor & F) const;
+  virtual RankTwoTensor computeCauchyStress(const RankTwoTensor & F) const;
+  virtual RankFourTensor computeNumericalTangent(const RankTwoTensor & F) const;
 
-  Point computeNormal() const;
+  ContactTopologyInfo classifyTopology() const;
+  virtual RankTwoTensor computeEmbeddedCauchyStress(const RankTwoTensor & F) const;
   Point computeTangent(const Point & N0) const;
   Point computeCurrentNormal(const RankTwoTensor & F, const Point & N0) const;
   Point computeCurrentTangent(const RankTwoTensor & F, const Point & S0) const;
 
   Real computeElementHeight(const Point & N0) const;
+  Real computeReferenceTangentialStrain(const RankTwoTensor & C,
+                                        const Point & N0,
+                                        const Point & S0) const;
+  Real computeTangentialStrainRate(const Real gamma_t) const;
+  virtual Real computePenaltyStiffness(const Real penalty_scale, const Real h0) const;
+  Real computeFrictionCoefficient(const Real tangential_strain_rate,
+                                  const Real state_variable) const;
 
 protected:
   const VariableGradient & _grad_disp_x;
@@ -41,16 +64,27 @@ protected:
   const VariableGradient & _grad_disp_z;
 
   const unsigned int _dim;
-
   const Real _youngs_modulus_iso;
   const Real _poisson_ratio_iso;
 
   const Real _k_n;
+  const Real _k_t;
   const Real _contact_exponent;
+  const Real _neighbor_youngs_modulus;
+  const Real _max_penalty_to_bulk_ratio;
 
   const MooseEnum _h0_method;
   const MooseEnum _contact_measure;
   const MooseEnum _friction_model;
+
+  const Real _friction_coefficient;
+  const Real _friction_coefficient_static;
+  const Real _friction_coefficient_dynamic;
+  const Real _friction_reference_strain_rate;
+  const Real _rate_state_a;
+  const Real _rate_state_b;
+  const Real _rate_state_dc;
+  const Real _rate_state_state_initial;
 
   const Real _tangent_perturbation;
 
@@ -68,4 +102,15 @@ protected:
   MaterialProperty<Real> & _h_current;
   MaterialProperty<Real> & _h0;
   MaterialProperty<Real> & _h0_current;
+  MaterialProperty<Real> & _contact_normal_penalty_stiffness;
+  MaterialProperty<Real> & _contact_tangential_penalty_stiffness;
+  MaterialProperty<Real> & _contact_constitutive_tangent_norm;
+  MaterialProperty<Real> & _contact_tangential_strain;
+  const MaterialProperty<Real> & _contact_tangential_strain_old;
+  MaterialProperty<Real> & _contact_tangential_strain_rate;
+  MaterialProperty<Real> & _contact_tangential_stress;
+  MaterialProperty<Real> & _contact_friction_coefficient;
+  MaterialProperty<Real> & _contact_sliding;
+  MaterialProperty<Real> & _contact_state_variable;
+  const MaterialProperty<Real> & _contact_state_variable_old;
 };

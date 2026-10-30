@@ -41,6 +41,11 @@ public:
   };
 
 protected:
+  void computeReferenceTangent();
+  RankTwoTensor trialCauchyStress(const RankTwoTensor & F);
+  const bool _finite_strain_reference;
+  const Real _reference_tangent_perturbation;
+  const Function * _initial_eqv_function;
   // Copy-paste from TensorMechanicsMaterial.h
   virtual void computeProperties() override;
   virtual void stepInitQpProperties();
@@ -201,6 +206,7 @@ protected:
 
   /// initial stress components
   std::vector<const Function *> _initial_stress;
+  std::vector<const Function *> _initial_total_strain;
   std::vector<const Function *> _initial_elastic_strain;
   std::vector<const Function *> _initial_plastic_strain;
 };

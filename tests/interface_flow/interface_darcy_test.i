@@ -101,4 +101,5 @@
 [Outputs]
   file_base = interface_darcy_test
   csv = true
+  exodus = true
 []
