@@ -1,106 +1,51 @@
 [Tests]
-  # Verification of ComputeHSElasticityTensor, the stress-dependent elasticity of the Hardening
-  # Soil model:
-  #   E_ur = Eur_ref * f,   f = ((c cos(phi) + s sin(phi)) / (c cos(phi) + p_ref sin(phi)))^m,
-  #   s = max(-sigma'_3, min_confining_stress),   nu_ur constant,
-  # where sigma'_3 is the minor principal stress (largest eigenvalue, tension positive) of the
-  # OLD stress, i.e. the stress at the end of the previous step (explicit / forward Euler scheme).
-  #
-  # Common set-up (iso_compression.i, triax_unload_reload.i):
-  #   - one element, unit cube; rollers on x = 0, y = 0, z = 0; loads on the opposite faces;
-  #   - step 1 (t = 0 -> 1) applies the initial isotropic stress only
-  #     (ComputeEigenstrainFromInitialStress); the load path starts at t = 1;
-  #   - dense Hostun sand: Eur_ref = 90 MPa, nu_ur = 0.2, p_ref = 100 kPa, m = 0.5, c = 0,
-  #     phi = 41 deg, min_confining_stress = 10 kPa
-  #     => E_ur = 90 MPa * sqrt(s / 100 kPa), K = E_ur / (3 (1 - 2 nu_ur)) = 50 MPa * sqrt(s / 100 kPa);
-  #   - ComputeMultiPlasticityStress needs a plastic model: a Mohr-Coulomb surface far above the
-  #     applied stresses is used, so every test is purely elastic.
-  #
-  # Expected values below are computed by hand from these formulas. The script hs_check.py
-  # recomputes every path independently (run: python hs_check.py, after the tests); it agrees with
-  # the gold files to 1e-16.
-
-  [./iso_compression]
-    # WHAT: stiffness law, bulk modulus, floor in the first step, explicit time scheme.
-    # PATH: isotropic compression, stress controlled: p = 100 -> 500 kPa (t = 1 -> 11) -> back to
-    #       100 kPa (t = 11 -> 21), 10 steps of 40 kPa per branch.
-    # EXPECTED:
-    #   - first step: the old stress is still zero, so s = min_confining_stress = 10 kPa and
-    #     E = 90 MPa * sqrt(10/100) = 28.4605 MPa (output E at t = 1).
-    #   - each later step uses the pressure of the previous step: d eps_v = dp / K(p_old).
-    #     First increment: 40 kPa / 50 MPa = 8.0e-4.
-    #   - eps_v at 500 kPa = 5.177401e-3. The exact solution of d eps_v = dp / K(p) is 4.944272e-3:
-    #     the explicit scheme overestimates it by 4.7 %.
-    #   - eps_v after unloading = 4.422291e-4 (exact: 0). Closed form of this residual:
-    #     dp (1/K(100 kPa) - 1/K(500 kPa)) = 40e3 (1/50e6 - 1/111.80e6).
+  design = 'ComputeHSElasticityTensor.md'
+  [iso_compression]
+    requirement = 'The system shall compute the stress-dependent elastic modulus in isotropic '
+                  'compression and unloading.'
     type = 'CSVDiff'
     input = 'iso_compression.i'
     csvdiff = 'iso_compression_out.csv'
-  [../]
-
-  [./iso_compression_fine]
-    # WHAT: the explicit scheme is first order (error proportional to the step size).
-    # PATH: same as iso_compression with 10 times smaller steps (100 steps of 4 kPa per branch).
-    # EXPECTED: the error is divided by 10:
-    #   - eps_v at 500 kPa = 4.966500e-3 (+0.45 % instead of +4.7 %);
-    #   - eps_v after unloading = 4.422e-5 (instead of 4.422e-4).
+  []
+  [iso_compression_fine]
+    requirement = 'The system shall compute the stress-dependent elastic modulus in isotropic '
+                  'compression with a smaller time step.'
     type = 'CSVDiff'
     input = 'iso_compression.i'
     cli_args = 'dt=0.1 Outputs/file_base=iso_compression_fine'
     csvdiff = 'iso_compression_fine.csv'
-  [../]
-
-  [./iso_compression_cohesion]
-    # WHAT: the cohesion term of f, an exponent m other than 0.5, and that no floor is needed when
-    #       c > 0 (f stays positive at zero stress).
-    # PATH: same as iso_compression.
-    # MATERIAL: Eur_ref = 60 MPa, m = 0.65, c = 20 kPa, phi = 34 deg, min_confining_stress = 0.
-    # EXPECTED (explicit scheme with f = ((c cos(phi) + p sin(phi)) / (c cos(phi) + p_ref sin(phi)))^m):
-    #   - eps_v at 500 kPa = 7.451357e-3;
-    #   - eps_v after unloading = 7.192796e-4.
+  []
+  [iso_compression_cohesion]
+    requirement = 'The system shall compute the stress-dependent elastic modulus with cohesion.'
     type = 'CSVDiff'
     input = 'iso_compression.i'
     cli_args = 'Materials/elasticity/Eur_ref=60e6 Materials/elasticity/m=0.65 '
                'Materials/elasticity/cohesion=20e3 Materials/elasticity/friction_angle=34 '
                'Materials/elasticity/min_confining_stress=0 Outputs/file_base=iso_compression_coh'
     csvdiff = 'iso_compression_coh.csv'
-  [../]
-
-  [./triax_unload_reload]
-    # WHAT: the stiffness uses the MINOR principal stress (not sigma'_1, not p'), the Young's
-    #       modulus alone (independent of nu), and identical loading / unloading / reloading.
-    # PATH: drained triaxial test, constant cell pressure 300 kPa, axial strain controlled:
-    #       eps_a = 0 -> 5e-4 -> 1e-4 -> 8e-4 (loading, unloading, reloading).
-    # EXPECTED: the cell pressure stays the minor stress, so s = 300 kPa and
-    #   E_ur = 90 MPa * sqrt(3) = 155.8846 MPa throughout. With a constant lateral stress,
-    #   q = E_ur * eps_a exactly (nu plays no role), on every branch and for any step size:
-    #   q = 77942.29 Pa at eps_a = 5e-4, q = 124707.66 Pa at eps_a = 8e-4.
-    #   (Using sigma'_1 instead would give E up to 185.5 MPa, using p' up to 166.3 MPa.)
+  []
+  [triax_unload_reload]
+    requirement = 'The system shall compute elastic unloading and reloading in a drained triaxial '
+                  'test.'
     type = 'CSVDiff'
     input = 'triax_unload_reload.i'
     csvdiff = 'triax_unload_reload_out.csv'
-  [../]
-
-  [./triax_unload_reload_jacobian]
-    # WHAT: the Jacobian is exact. The tensor is computed from the old stress, so it is constant
-    #       within a step and the elastic Jacobian built from it needs no derivative of C.
-    # PATH: first 3 steps of triax_unload_reload.
-    # EXPECTED: PETSc finite-difference Jacobian equal to the assembled one (ratio < 1e-7).
+  []
+  [triax_unload_reload_jacobian]
+    requirement = 'The system shall compute the Jacobian of the stress-dependent elasticity.'
     type = 'PetscJacobianTester'
     input = 'triax_unload_reload.i'
     cli_args = 'Executioner/end_time=3 Outputs/csv=false'
     ratio_tol = 1e-7
     difference_tol = 1e10
     run_sim = true
-  [../]
-
-  [./missing_stress_floor]
-    # WHAT: input check. With c = 0 and min_confining_stress = 0, f = 0 at zero stress, so the
-    #       stiffness would vanish in the first step.
-    # EXPECTED: the run stops with "must be positive when cohesion = 0".
+  []
+  [missing_stress_floor]
+    requirement = 'The system shall report an error if min_confining_stress is zero without '
+                  'cohesion.'
     type = 'RunException'
     input = 'iso_compression.i'
     cli_args = 'Materials/elasticity/min_confining_stress=0'
     expect_err = 'must be positive when cohesion = 0'
-  [../]
+  []
 []

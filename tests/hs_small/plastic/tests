@@ -1,0 +1,110 @@
+[Tests]
+  design = 'SolidMechanicsPlasticHSShear.md ComputeHSSmallElasticityTensor.md'
+  [ctc_hssmall_monotonic]
+    requirement = 'The system shall combine the shear surface with the small-strain elasticity in '
+                  'drained triaxial compression.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'E50=20e6 Eur=60e6 m=0.65 phi=34 psi=0 '
+               'Materials/elasticity/type=ComputeHSSmallElasticityTensor '
+               'Materials/elasticity/G0_ref=70e6 Materials/elasticity/gamma_07=1e-4 '
+               'Executioner/end_time=21 Outputs/file_base=ctc_hssmall_monotonic'
+    csvdiff = 'ctc_hssmall_monotonic.csv'
+  []
+  [ctc_hssmall_rowe]
+    requirement = 'The system shall combine the shear surface with the small-strain elasticity in '
+                  'drained triaxial compression with unloading and reloading.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'E50=20e6 Eur=60e6 m=0.65 phi=34 psi=0 '
+               'Materials/elasticity/type=ComputeHSSmallElasticityTensor '
+               'Materials/elasticity/G0_ref=70e6 Materials/elasticity/gamma_07=1e-4 '
+               'Functions/eps_a_fn/x="0 1 9 11 31" Functions/eps_a_fn/y="0 0 0.002 0.0015 0.01" '
+               'Executioner/end_time=31 Outputs/file_base=ctc_hssmall_rowe'
+    csvdiff = 'ctc_hssmall_rowe.csv'
+  []
+  [ctc_hssmall]
+    requirement = 'The system shall compute the HSsmall contractive dilatancy in drained triaxial '
+                  'compression with unloading and reloading.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'E50=20e6 Eur=60e6 m=0.65 phi=34 psi=0 '
+               'Materials/elasticity/type=ComputeHSSmallElasticityTensor '
+               'Materials/elasticity/G0_ref=70e6 Materials/elasticity/gamma_07=1e-4 '
+               'UserObjects/hs/dilatancy=hssmall '
+               'Functions/eps_a_fn/x="0 1 9 11 31" Functions/eps_a_fn/y="0 0 0.002 0.0015 0.01" '
+               'Executioner/end_time=31 Outputs/file_base=ctc_hssmall'
+    csvdiff = 'ctc_hssmall.csv'
+  []
+  [ctc_hssmall_dense]
+    requirement = 'The system shall compute the HSsmall dilatancy of dense sand up to failure.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'Materials/elasticity/type=ComputeHSSmallElasticityTensor '
+               'Materials/elasticity/G0_ref=112.5e6 Materials/elasticity/gamma_07=2e-4 '
+               'UserObjects/hs/dilatancy=hssmall Outputs/file_base=ctc_hssmall_dense'
+    csvdiff = 'ctc_hssmall_dense.csv'
+  []
+  [cycle_stress]
+    requirement = 'The system shall compute a stress-controlled triaxial cycle with the shear '
+                  'surface and the small-strain elasticity.'
+    type = 'CSVDiff'
+    input = 'cycle_stress.i'
+    cli_args = 'Outputs/file_base=cycle_stress'
+    csvdiff = 'cycle_stress.csv'
+    # q is round-off on this path: values below override_abs_zero are compared as zero
+    override_columns = 'q'
+    override_rel_err = '5.5e-6'
+    override_abs_zero = '1e-3'
+  []
+  [cycle_stress_hi]
+    requirement = 'The system shall compute a stress-controlled triaxial cycle with the HSsmall '
+                  'hardening factor.'
+    design = 'SolidMechanicsPlasticHSShear.md ComputeHSSmallMultiPlasticityStress.md'
+    type = 'CSVDiff'
+    input = 'cycle_stress.i'
+    cli_args = 'Materials/stress/type=ComputeHSSmallMultiPlasticityStress '
+               'Outputs/file_base=cycle_stress_hi'
+    csvdiff = 'cycle_stress_hi.csv'
+    # q is round-off on this path: values below override_abs_zero are compared as zero
+    override_columns = 'q'
+    override_rel_err = '5.5e-6'
+    override_abs_zero = '1e-3'
+  []
+  [jacobian_hi]
+    requirement = 'The system shall compute the Jacobian of the shear surface with the HSsmall '
+                  'hardening factor.'
+    design = 'SolidMechanicsPlasticHSShear.md ComputeHSSmallMultiPlasticityStress.md'
+    type = 'PetscJacobianTester'
+    input = 'ctc.i'
+    cli_args = 'Materials/elasticity/type=ComputeHSSmallElasticityTensor '
+               'Materials/elasticity/G0_ref=112.5e6 Materials/elasticity/gamma_07=2e-4 '
+               'Materials/elasticity/masing_factor=0.1 '
+               'Materials/stress/type=ComputeHSSmallMultiPlasticityStress '
+               'Executioner/dt=0.1 Executioner/end_time=1.5 Executioner/line_search=none '
+               'Outputs/csv=false'
+    ratio_tol = 1e-3
+    difference_tol = 1e10
+    run_sim = true
+    only_final_jacobian = true
+  []
+  [jacobian_contractive_dilatancy]
+    requirement = 'The system shall compute the Jacobian of the shear surface with the HSsmall '
+                  'contractive dilatancy.'
+    type = 'PetscJacobianTester'
+    input = 'ctc.i'
+    cli_args = 'E50=20e6 Eur=60e6 m=0.65 phi=34 psi=0 UserObjects/hs/dilatancy=hssmall '
+               'Executioner/end_time=3 Outputs/csv=false'
+    ratio_tol = 1e-3
+    difference_tol = 1e10
+    run_sim = true
+  []
+  [hssmall_dilatancy_negative_psi]
+    requirement = 'The system shall report an error if the HSsmall dilatancy is used with a '
+                  'negative dilation angle.'
+    type = 'RunException'
+    input = 'ctc.i'
+    cli_args = 'psi=-2 UserObjects/hs/dilatancy=hssmall'
+    expect_err = 'hssmall needs dilation_angle >= 0'
+  []
+[]

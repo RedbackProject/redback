@@ -1,13 +1,5 @@
-# ComputeHSElasticityTensor: drained isotropic compression and unloading, one element.
-# Dense Hostun sand (PLAXIS Material Models Manual, Table 17-2): E_ur_ref = 90 MPa, nu_ur = 0.2,
-# m = 0.5, c = 0, phi = 41 deg, p_ref = 100 kPa.
-# Unit cube, rollers on x = 0, y = 0, z = 0, pressure p(t) on x, y, z = 1 (stress control).
-# Initial isotropic stress p0 = 100 kPa (ComputeEigenstrainFromInitialStress) in the first step
-# [0, 1], without loading. p goes 100 -> 500 kPa (t = 1 -> 11) -> 100 kPa (t = 11 -> 21).
-# Isotropic stress: sigma'_3 = -p, so K(p) = E_ur_ref (p/p_ref)^m / (3 (1 - 2 nu_ur)).
-# Exact ODE d eps_v = dp / K(p): eps_v = 2 sqrt(p_ref) (sqrt(p) - sqrt(p0)) / K_ref, path
-# independent (eps_v = 0 again after unloading). The material uses the old stress (forward
-# Euler: d eps_v = dp / K(p_old)); hs_check.py gives both.
+# Isotropic compression 100 -> 500 kPa and unloading with ComputeHSElasticityTensor, dense Hostun
+# sand.
 
 p0 = 100e3
 dt = 1

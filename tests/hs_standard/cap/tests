@@ -1,0 +1,160 @@
+[Tests]
+  design = 'SolidMechanicsPlasticHSCap.md'
+  [iso_compression]
+    requirement = 'The system shall compute the cap hardening in isotropic compression, unloading '
+                  'and reloading.'
+    type = 'CSVDiff'
+    input = 'stress_path.i'
+    cli_args = 'Outputs/file_base=iso'
+    csvdiff = 'iso.csv'
+    # q is round-off on this path: values below override_abs_zero are compared as zero
+    override_columns = 'q'
+    override_rel_err = '5.5e-6'
+    override_abs_zero = '1e-6'
+  []
+  [iso_beta]
+    requirement = 'The system shall compute the cap hardening with the parameter beta.'
+    type = 'CSVDiff'
+    input = 'stress_path.i'
+    cli_args = 'UserObjects/inactive=cap Materials/stress/plastic_models="hs cap_beta" '
+               'Outputs/file_base=iso_beta'
+    csvdiff = 'iso_beta.csv'
+    # q is round-off on this path: values below override_abs_zero are compared as zero
+    override_columns = 'q'
+    override_rel_err = '5.5e-6'
+    override_abs_zero = '1e-6'
+  []
+  [corner_ctc_rtc]
+    requirement = 'The system shall combine the shear and cap surfaces on a stress path that '
+                  'unloads and reloads the cap.'
+    type = 'CSVDiff'
+    input = 'stress_path.i'
+    cli_args = 'p0=300e3 Functions/s_a_fn/x="0 1 13 21 29" Functions/s_a_fn/y="300e3 300e3 600e3 '
+               '600e3 700e3" Functions/s_r_fn/x="0 1 13 21 29" Functions/s_r_fn/y="300e3 300e3 '
+               '300e3 220e3 220e3" Executioner/end_time=29 Outputs/file_base=corner'
+    csvdiff = 'corner.csv'
+  []
+  [oedometer_loose]
+    requirement = 'The system shall reproduce the oedometer stiffness and K0 of loose sand.'
+    type = 'CSVDiff'
+    input = 'oedometer.i'
+    cli_args = 'Outputs/file_base=oedometer_loose'
+    csvdiff = 'oedometer_loose.csv'
+  []
+  [oedometer_dense]
+    requirement = 'The system shall reproduce the oedometer stiffness and K0 of dense sand.'
+    type = 'CSVDiff'
+    input = 'oedometer.i'
+    cli_args = 'E50=37e6 Eur=90e6 m=0.5 phi=41 psi=14 M=2.306539 KsKc=1.919437 '
+               'Outputs/file_base=oedometer_dense'
+    csvdiff = 'oedometer_dense.csv'
+  []
+  [ctc_loose_300]
+    requirement = 'The system shall compute drained triaxial compression from a normally '
+                  'consolidated state with the Hardening Soil shear and cap surfaces for loose '
+                  'sand.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'Outputs/file_base=ctc_loose'
+    csvdiff = 'ctc_loose.csv'
+  []
+  [ctc_dense_300]
+    requirement = 'The system shall compute drained triaxial compression from a normally '
+                  'consolidated state with the Hardening Soil shear and cap surfaces for dense '
+                  'sand.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'E50=37e6 Eur=90e6 m=0.5 phi=41 psi=14 M=2.306539 KsKc=1.919437 '
+               'Outputs/file_base=ctc_dense'
+    csvdiff = 'ctc_dense.csv'
+  []
+  [ctc_unload_reload]
+    requirement = 'The system shall compute drained triaxial compression from a normally '
+                  'consolidated state with the Hardening Soil shear and cap surfaces with '
+                  'unloading and reloading.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'Functions/eps_a_fn/x="0 1 21 26 52" Functions/eps_a_fn/y="0 0 0.01 0.0075 0.02" '
+               'Executioner/end_time=52 Outputs/file_base=ctc_unload_reload'
+    csvdiff = 'ctc_unload_reload.csv'
+  []
+  [jacobian_cap]
+    requirement = 'The system shall compute the Jacobian of the cap in isotropic compression.'
+    type = 'PetscJacobianTester'
+    input = 'stress_path.i'
+    cli_args = 'Executioner/end_time=4 Outputs/csv=false'
+    ratio_tol = 1e-4
+    only_final_jacobian = true
+    difference_tol = 1e10
+    run_sim = true
+  []
+  [iso_hssmall]
+    requirement = 'The system shall divide the cap plastic strain by the HSsmall hardening factor '
+                  'in isotropic compression.'
+    design = 'SolidMechanicsPlasticHSCap.md ComputeHSSmallMultiPlasticityStress.md'
+    type = 'CSVDiff'
+    input = 'stress_path.i'
+    cli_args = 'Materials/elasticity/type=ComputeHSSmallElasticityTensor '
+               'Materials/elasticity/G0_ref=70e6 Materials/elasticity/gamma_07=1e-4 '
+               'Materials/stress/type=ComputeHSSmallMultiPlasticityStress '
+               'Outputs/file_base=iso_hssmall'
+    csvdiff = 'iso_hssmall.csv'
+    # q is round-off on this path: values below override_abs_zero are compared as zero
+    override_columns = 'q'
+    override_rel_err = '5.5e-6'
+    override_abs_zero = '1e-6'
+  []
+  [jacobian_corner_hi]
+    requirement = 'The system shall compute the Jacobian of the shear and cap surfaces with the '
+                  'HSsmall hardening factor.'
+    design = 'SolidMechanicsPlasticHSCap.md ComputeHSSmallMultiPlasticityStress.md'
+    type = 'PetscJacobianTester'
+    input = 'ctc.i'
+    cli_args = 'Materials/elasticity/type=ComputeHSSmallElasticityTensor '
+               'Materials/elasticity/G0_ref=70e6 Materials/elasticity/gamma_07=1e-4 '
+               'Materials/elasticity/masing_factor=0.1 '
+               'Materials/stress/type=ComputeHSSmallMultiPlasticityStress '
+               'Executioner/dt=0.05 Executioner/end_time=1.2 Outputs/csv=false '
+               'UserObjects/cap/pp0=300.1e3 Executioner/line_search=none'
+    ratio_tol = 1e-3
+    only_final_jacobian = true
+    difference_tol = 1e10
+    run_sim = true
+  []
+  [hi_needs_hs_shear]
+    requirement = 'The system shall report an error if the HSsmall stress material has no '
+                  'Hardening Soil shear surface.'
+    design = 'ComputeHSSmallMultiPlasticityStress.md'
+    type = 'RunException'
+    input = 'stress_path.i'
+    cli_args = 'Materials/stress/type=ComputeHSSmallMultiPlasticityStress '
+               'Materials/stress/plastic_models=cap'
+    expect_err = 'needs a SolidMechanicsPlasticHSShear model'
+  []
+  [jacobian_corner]
+    requirement = 'The system shall compute the Jacobian at the corner of the shear and cap '
+                  'surfaces.'
+    type = 'PetscJacobianTester'
+    input = 'ctc.i'
+    cli_args = 'Executioner/end_time=2 Outputs/csv=false UserObjects/cap/pp0=300.1e3 '
+               'Executioner/line_search=none'
+    ratio_tol = 1e-3
+    difference_tol = 1e10
+    run_sim = true
+  []
+  [both_hardening_inputs]
+    requirement = 'The system shall report an error if both Ks_over_Kc and beta are given.'
+    type = 'RunException'
+    input = 'stress_path.i'
+    cli_args = 'UserObjects/cap/beta=1e-3'
+    expect_err = 'give exactly one of Ks_over_Kc and beta'
+  []
+  [eur_with_beta]
+    requirement = 'The system shall report an error if Eur_ref or nu_ur are given with beta.'
+    type = 'RunException'
+    input = 'stress_path.i'
+    cli_args = 'UserObjects/inactive=cap Materials/stress/plastic_models="hs cap_beta" '
+               'UserObjects/cap_beta/Eur_ref=60e6'
+    expect_err = 'Eur_ref and nu_ur are only used with Ks_over_Kc'
+  []
+[]

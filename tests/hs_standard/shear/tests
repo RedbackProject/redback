@@ -1,0 +1,137 @@
+[Tests]
+  design = 'SolidMechanicsPlasticHSShear.md'
+  [ctc_loose_100]
+    requirement = 'The system shall compute drained triaxial compression with the Hardening Soil '
+                  'shear surface for loose sand at 100 kPa.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'p0=100e3 Outputs/file_base=ctc_loose_100'
+    csvdiff = 'ctc_loose_100.csv'
+  []
+  [ctc_loose_300]
+    requirement = 'The system shall compute drained triaxial compression with the Hardening Soil '
+                  'shear surface for loose sand at 300 kPa.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'Outputs/file_base=ctc_loose_300'
+    csvdiff = 'ctc_loose_300.csv'
+  []
+  [ctc_loose_600]
+    requirement = 'The system shall compute drained triaxial compression with the Hardening Soil '
+                  'shear surface for loose sand at 600 kPa.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'p0=600e3 Outputs/file_base=ctc_loose_600'
+    csvdiff = 'ctc_loose_600.csv'
+  []
+  [ctc_dense_100]
+    requirement = 'The system shall compute drained triaxial compression with the Hardening Soil '
+                  'shear surface for dense sand at 100 kPa.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'E50=37e6 Eur=90e6 m=0.5 phi=41 psi=14 p0=100e3 Outputs/file_base=ctc_dense_100'
+    csvdiff = 'ctc_dense_100.csv'
+  []
+  [ctc_dense_300]
+    requirement = 'The system shall compute drained triaxial compression with the Hardening Soil '
+                  'shear surface for dense sand at 300 kPa.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'E50=37e6 Eur=90e6 m=0.5 phi=41 psi=14 Outputs/file_base=ctc_dense_300'
+    csvdiff = 'ctc_dense_300.csv'
+  []
+  [ctc_dense_600]
+    requirement = 'The system shall compute drained triaxial compression with the Hardening Soil '
+                  'shear surface for dense sand at 600 kPa.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'E50=37e6 Eur=90e6 m=0.5 phi=41 psi=14 p0=600e3 Outputs/file_base=ctc_dense_600'
+    csvdiff = 'ctc_dense_600.csv'
+  []
+  [ctc_unload_reload]
+    requirement = 'The system shall compute drained triaxial compression with the Hardening Soil '
+                  'shear surface with unloading and reloading.'
+    type = 'CSVDiff'
+    input = 'ctc.i'
+    cli_args = 'Functions/eps_a_fn/x="0 1 17 23 45" Functions/eps_a_fn/y="0 0 0.004 0.0025 0.008" '
+               'Executioner/end_time=45 Outputs/file_base=ctc_unload_reload'
+    csvdiff = 'ctc_unload_reload.csv'
+  []
+  [txe_dense]
+    requirement = 'The system shall compute drained triaxial extension with the Hardening Soil '
+                  'shear surface.'
+    type = 'CSVDiff'
+    input = 'txe.i'
+    csvdiff = 'txe_out.csv'
+  []
+  [plane_strain_dense]
+    requirement = 'The system shall compute plane strain compression with the Hardening Soil shear '
+                  'surface.'
+    type = 'CSVDiff'
+    input = 'plane_strain.i'
+    csvdiff = 'plane_strain_out.csv'
+  []
+  [jacobian_plane_strain]
+    requirement = 'The system shall compute the Jacobian of the shear surface in plane strain.'
+    type = 'PetscJacobianTester'
+    input = 'plane_strain.i'
+    cli_args = 'Executioner/end_time=5 Outputs/csv=false'
+    ratio_tol = 1e-3
+    difference_tol = 1e10
+    run_sim = true
+  []
+  [jacobian_ctc_edge]
+    requirement = 'The system shall compute the Jacobian of the shear surface on the triaxial '
+                  'compression edge.'
+    type = 'PetscJacobianTester'
+    input = 'ctc.i'
+    cli_args = 'E50=37e6 Eur=90e6 m=0.5 phi=41 psi=14 Executioner/end_time=3 Outputs/csv=false'
+    ratio_tol = 1e-3
+    difference_tol = 1e10
+    run_sim = true
+  []
+  [jacobian_ctc_failure]
+    requirement = 'The system shall compute the Jacobian of the shear surface at Mohr-Coulomb '
+                  'failure.'
+    type = 'PetscJacobianTester'
+    input = 'ctc.i'
+    cli_args = 'p0=100e3 Executioner/end_time=36 Outputs/csv=false'
+    ratio_tol = 1e-3
+    difference_tol = 1e10
+    run_sim = true
+    only_final_jacobian = true
+  []
+  [jacobian_ctc_floor]
+    requirement = 'The system shall compute the Jacobian of the shear surface at the lower limit '
+                  'of the confining pressure.'
+    type = 'PetscJacobianTester'
+    input = 'ctc.i'
+    cli_args = 'p0=5e3 Executioner/end_time=3 Outputs/csv=false'
+    ratio_tol = 1e-3
+    difference_tol = 1e10
+    run_sim = true
+  []
+  [eur_too_small]
+    requirement = 'The system shall report an error if Eur_ref is too small compared with E50_ref.'
+    type = 'RunException'
+    input = 'ctc.i'
+    cli_args = 'UserObjects/hs/Eur_ref=20e6'
+    expect_err = 'must satisfy Eur_ref \(2 - failure_ratio\) > 2 E50_ref'
+  []
+  [missing_stress_floor]
+    requirement = 'The system shall report an error if min_confining_stress is zero without '
+                  'cohesion.'
+    type = 'RunException'
+    input = 'ctc.i'
+    cli_args = 'UserObjects/hs/min_confining_stress=0'
+    expect_err = 'must be positive when cohesion = 0'
+  []
+  [dilation_above_friction]
+    requirement = 'The system shall report an error if the dilation angle exceeds the friction '
+                  'angle.'
+    type = 'RunException'
+    input = 'ctc.i'
+    cli_args = 'psi=40'
+    expect_err = 'must not exceed friction_angle'
+  []
+[]

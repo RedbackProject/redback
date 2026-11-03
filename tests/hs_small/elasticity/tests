@@ -1,0 +1,50 @@
+[Tests]
+  design = 'ComputeHSSmallElasticityTensor.md'
+  [hss_triax_monotonic]
+    requirement = 'The system shall follow the small-strain degradation curve in monotonic '
+                  'triaxial loading.'
+    type = 'CSVDiff'
+    input = 'hss_triax_monotonic.i'
+    csvdiff = 'hss_triax_monotonic_out.csv'
+  []
+  [hss_triax_cycle]
+    requirement = 'The system shall close the hysteresis loop of a strain-controlled triaxial '
+                  'cycle.'
+    type = 'CSVDiff'
+    input = 'hss_triax_cycle.i'
+    csvdiff = 'hss_triax_cycle_out.csv'
+  []
+  [hss_triax_cycle_stress]
+    requirement = 'The system shall close the hysteresis loop of a stress-controlled triaxial '
+                  'cycle.'
+    type = 'CSVDiff'
+    input = 'hss_triax_cycle_stress.i'
+    csvdiff = 'hss_triax_cycle_stress_out.csv'
+  []
+  [hss_simple_shear]
+    requirement = 'The system shall close the hysteresis loop of a simple shear cycle.'
+    type = 'CSVDiff'
+    input = 'hss_simple_shear.i'
+    csvdiff = 'hss_simple_shear_out.csv'
+  []
+  [hss_iso_compression]
+    requirement = 'The system shall use the small-strain modulus in isotropic compression.'
+    type = 'CSVDiff'
+    input = 'iso_compression.i'
+    cli_args = 'Materials/elasticity/type=ComputeHSSmallElasticityTensor '
+               'Materials/elasticity/G0_ref=112.5e6 Materials/elasticity/gamma_07=2e-4 '
+               'Outputs/file_base=hss_iso_compression'
+    csvdiff = 'hss_iso_compression.csv'
+  []
+  [hss_jacobian_beyond_cut]
+    requirement = 'The system shall compute the Jacobian of the small-strain elasticity beyond the '
+                  'cut-off strain.'
+    type = 'PetscJacobianTester'
+    input = 'hss_triax_monotonic.i'
+    cli_args = 'Outputs/csv=false'
+    ratio_tol = 1e-7
+    difference_tol = 1e10
+    run_sim = true
+    only_final_jacobian = true
+  []
+[]

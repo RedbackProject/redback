@@ -12,11 +12,8 @@ ComputeHSElasticityTensor::validParams()
 {
   InputParameters params = ComputeElasticityTensorBase::validParams();
   params.addClassDescription(
-      "Isotropic elasticity tensor of the Hardening Soil model: E_ur = E_ur_ref * ((c "
-      "cos(phi) - sigma'_3 sin(phi)) / (c cos(phi) + p_ref sin(phi)))^m with constant nu_ur. "
-      "sigma'_3 is the largest (least compressive) eigenvalue of the OLD effective stress "
-      "(tension positive), i.e. the stiffness lags one step. For incremental stress materials "
-      "(ComputeMultiPlasticityStress).");
+      "Isotropic elasticity tensor of the Hardening Soil model: E_ur depends on the minor "
+      "principal stress of the previous step, nu_ur is constant.");
   params.addRequiredRangeCheckedParam<Real>(
       "Eur_ref", "Eur_ref>0", "Unloading/reloading Young's modulus E_ur^ref at p_ref (stress)");
   params.addRequiredRangeCheckedParam<Real>(
@@ -34,12 +31,11 @@ ComputeHSElasticityTensor::validParams()
       "min_confining_stress",
       0.0,
       "min_confining_stress>=0",
-      "Lower limit of the confining pressure -sigma'_3 (stress, compression positive) used in "
-      "the stiffness law. Must be > 0 when cohesion = 0, otherwise the stiffness vanishes at zero "
-      "stress (e.g. in the first step, where the old stress is zero)");
+      "Lower limit of the confining pressure used in the stiffness law (stress). Must be > 0 when "
+      "cohesion = 0, since the old stress is zero in the first step");
   params.addParam<std::string>("stress_name",
                                "stress",
-                               "Name of the effective stress property (tension positive), "
+                               "Name of the effective stress property, "
                                "prefixed by base_name. Its OLD value is used");
   return params;
 }
@@ -78,19 +74,18 @@ ComputeHSElasticityTensor::stressLevelFactor() const
   return std::pow((_c_cos_phi + s * _sin_phi) / (_c_cos_phi + _p_ref * _sin_phi), _m);
 }
 
-Real
-ComputeHSElasticityTensor::youngsModulus(Real f)
+void
+ComputeHSElasticityTensor::fillElasticityTensor(Real E)
 {
-  return _eur_ref * f;
+  _youngs_modulus[_qp] = E;
+  _elasticity_tensor[_qp].fillSymmetricIsotropicEandNu(E, _nu_ur);
+  // square root of the P-wave modulus, as ComputeIsotropicElasticityTensor
+  _effective_stiffness[_qp] =
+      std::sqrt(E * (1.0 - _nu_ur) / ((1.0 + _nu_ur) * (1.0 - 2.0 * _nu_ur)));
 }
 
 void
 ComputeHSElasticityTensor::computeQpElasticityTensor()
 {
-  const Real E_ur = youngsModulus(stressLevelFactor());
-  _youngs_modulus[_qp] = E_ur;
-  _elasticity_tensor[_qp].fillSymmetricIsotropicEandNu(E_ur, _nu_ur);
-  // square root of the P-wave modulus, as ComputeIsotropicElasticityTensor
-  _effective_stiffness[_qp] = 
-      std::sqrt(E_ur * (1.0 - _nu_ur) / ((1.0 + _nu_ur) * (1.0 - 2.0 * _nu_ur)));
+  fillElasticityTensor(_eur_ref * stressLevelFactor());
 }

@@ -1,13 +1,5 @@
-# ComputeHSElasticityTensor: drained triaxial unloading/reloading at constant cell pressure.
-# Dense Hostun sand (PLAXIS Material Models Manual, Table 17-2): E_ur_ref = 90 MPa, nu_ur = 0.2,
-# m = 0.5, c = 0, phi = 41 deg, p_ref = 100 kPa.
-# Unit cube, rollers on x = 0, y = 0, z = 0, cell pressure sigma'_3 = 300 kPa on x = 1 and y = 1,
-# axial displacement on z = 1. Initial isotropic stress 300 kPa (ComputeEigenstrainFromInitialStress)
-# in the first step [0, 1], without loading. Axial strain (compression positive):
-# 0 -> 5e-4 (t = 1 -> 6) -> 1e-4 (t = 6 -> 10) -> 8e-4 (t = 10 -> 17), all elastic (q << q_f).
-# The lateral stress stays the minor principal stress sigma'_3 = -300 kPa, so
-#   E = E_ur(300 kPa) = 90 sqrt(3) = 155.885 MPa,   q = sigma_a - sigma_r = E * eps_a exactly,
-# whatever the step (the one-step lag has no effect at constant sigma'_3).
+# Drained triaxial unloading and reloading at a constant cell pressure of 300 kPa with
+# ComputeHSElasticityTensor, dense Hostun sand.
 
 p0 = 300e3
 dt = 1
