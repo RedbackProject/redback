@@ -29,7 +29,6 @@ E_u = ${fparse E_eff / (1 + nu_eff) * (1 + nu_u)} # 2 G (1 + nu_u) = 14.95 MPa
     strain = SMALL
     incremental = true
     add_variables = true
-    eigenstrain_names = ini_stress
     generate_output = 'stress_xx stress_yy stress_zz strain_xx strain_yy strain_zz'
   []
 []
@@ -102,13 +101,9 @@ E_u = ${fparse E_eff / (1 + nu_eff) * (1 + nu_u)} # 2 G (1 + nu_u) = 14.95 MPa
     youngs_modulus = ${E_u}
     poissons_ratio = ${nu_u}
   []
-  [ini_stress] # total isotropic stress = cell pressure
-    type = ComputeEigenstrainFromInitialStress
-    initial_stress = '-${p0} 0 0  0 -${p0} 0  0 0 -${p0}'
-    eigenstrain_name = ini_stress
-  []
   [stress]
-    type = ComputeMultiPlasticityStress
+    type = ComputeMultiPlasticityStressInitial
+    initial_stress = '-${p0} 0 0  0 -${p0} 0  0 0 -${p0}'
     plastic_models = j2
     ep_plastic_tolerance = 1e-9
     tangent_operator = nonlinear

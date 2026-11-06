@@ -12,7 +12,7 @@ registerMooseObject("RedbackApp", ComputeHSSmallMultiPlasticityStress);
 InputParameters
 ComputeHSSmallMultiPlasticityStress::validParams()
 {
-  InputParameters params = ComputeMultiPlasticityStress::validParams();
+  InputParameters params = ComputeMultiPlasticityStressInitial::validParams();
   params.addClassDescription(
       "ComputeMultiPlasticityStress with the accelerated hardening of the HSsmall model for "
       "SolidMechanicsPlasticHSShear and SolidMechanicsPlasticHSCap.");
@@ -21,7 +21,7 @@ ComputeHSSmallMultiPlasticityStress::validParams()
 
 ComputeHSSmallMultiPlasticityStress::ComputeHSSmallMultiPlasticityStress(
     const InputParameters & parameters)
-  : ComputeMultiPlasticityStress(parameters),
+  : ComputeMultiPlasticityStressInitial(parameters),
     _is_hs(_num_models, false),
     _exponent(0.0),
     _stiffness_multiplier_old(getMaterialPropertyOld<Real>(_base_name + "hs_stiffness_multiplier")),
@@ -51,7 +51,7 @@ void
 ComputeHSSmallMultiPlasticityStress::computeQpStress()
 {
   _h_i = std::pow(_stiffness_multiplier_old[_qp], _exponent);
-  ComputeMultiPlasticityStress::computeQpStress();
+  ComputeMultiPlasticityStressInitial::computeQpStress();
 }
 
 template <typename T>
@@ -80,7 +80,7 @@ ComputeHSSmallMultiPlasticityStress::hardPotential(const RankTwoTensor & stress,
                                                    const std::vector<bool> & active,
                                                    std::vector<Real> & h)
 {
-  ComputeMultiPlasticityStress::hardPotential(stress, intnl, active, h);
+  ComputeMultiPlasticityStressInitial::hardPotential(stress, intnl, active, h);
   scaleHSModels(active, h);
 }
 
@@ -90,7 +90,7 @@ ComputeHSSmallMultiPlasticityStress::dhardPotential_dstress(const RankTwoTensor 
                                                             const std::vector<bool> & active,
                                                             std::vector<RankTwoTensor> & dh_dstress)
 {
-  ComputeMultiPlasticityStress::dhardPotential_dstress(stress, intnl, active, dh_dstress);
+  ComputeMultiPlasticityStressInitial::dhardPotential_dstress(stress, intnl, active, dh_dstress);
   scaleHSModels(active, dh_dstress);
 }
 
@@ -100,6 +100,6 @@ ComputeHSSmallMultiPlasticityStress::dhardPotential_dintnl(const RankTwoTensor &
                                                            const std::vector<bool> & active,
                                                            std::vector<Real> & dh_dintnl)
 {
-  ComputeMultiPlasticityStress::dhardPotential_dintnl(stress, intnl, active, dh_dintnl);
+  ComputeMultiPlasticityStressInitial::dhardPotential_dintnl(stress, intnl, active, dh_dintnl);
   scaleHSModels(active, dh_dintnl);
 }

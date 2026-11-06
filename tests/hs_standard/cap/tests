@@ -49,6 +49,39 @@
                'Outputs/file_base=oedometer_dense'
     csvdiff = 'oedometer_dense.csv'
   []
+  [oedometer_k0]
+    requirement = 'The system shall start the internal parameters of the plastic models from '
+                  'given values, so that an initial K0 stress lies on the Hardening Soil shear and '
+                  'cap surfaces and oedometric loading keeps K0 from the first step.'
+    design = 'SolidMechanicsPlasticHSCap.md ComputeMultiPlasticityStressInitial.md'
+    type = 'CSVDiff'
+    input = 'oedometer.i'
+    # p0 = 1e-2 p_ref is the default pp0, for the postprocessor pp. initial_internal: gamma_p and
+    # eps_vc (from pp0) at which the initial stress lies on the shear and cap surfaces
+    cli_args = 'sv0=100e3 K0=0.44 p0=1e3 UserObjects/inactive=cap '
+               'Materials/stress/plastic_models="hs cap_default_pp0" '
+               'Materials/stress/initial_internal="0.0063422833392011 0.006796344158483" '
+               'Outputs/file_base=oedometer_k0'
+    csvdiff = 'oedometer_k0.csv'
+  []
+  [initial_stress_components]
+    requirement = 'The system shall report an error if the initial stress is not given by 9 '
+                  'functions.'
+    design = 'ComputeMultiPlasticityStressInitial.md'
+    type = 'RunException'
+    input = 'oedometer.i'
+    cli_args = 'Materials/stress/initial_stress="-20e3 -20e3 -20e3"'
+    expect_err = 'give either no function or 9 functions'
+  []
+  [initial_internal_count]
+    requirement = 'The system shall report an error if the initial internal parameters are not '
+                  'given by one function per plastic model.'
+    design = 'ComputeMultiPlasticityStressInitial.md'
+    type = 'RunException'
+    input = 'oedometer.i'
+    cli_args = 'Materials/stress/initial_internal="0"'
+    expect_err = 'give either no function or one function per plastic model'
+  []
   [ctc_loose_300]
     requirement = 'The system shall compute drained triaxial compression from a normally '
                   'consolidated state with the Hardening Soil shear and cap surfaces for loose '

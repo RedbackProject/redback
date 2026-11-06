@@ -1,7 +1,11 @@
-# Oedometric compression from a normally consolidated state at 20 kPa, with the Hardening Soil
-# shear and cap surfaces. Loose Hostun sand by default.
+# Oedometric compression from a normally consolidated state, with the Hardening Soil shear and cap
+# surfaces. Loose Hostun sand by default. The initial stress (sv0 vertical, K0 sv0 horizontal) lies
+# on both surfaces: by default it is isotropic at the initial preconsolidation pressure pp0 = p0; an
+# anisotropic K0 stress needs the initial internal parameters of the surfaces (test oedometer_k0).
 
 p0 = 20e3
+sv0 = ${p0}
+K0 = 1
 E50 = 20e6
 Eur = 60e6
 m = 0.65
@@ -24,7 +28,6 @@ KsKc = 2.110554
     strain = SMALL
     incremental = true
     add_variables = true
-    eigenstrain_names = ini_stress
     generate_output = 'stress_xx stress_zz strain_zz'
   []
 []
@@ -109,6 +112,19 @@ KsKc = 2.110554
     yield_function_tolerance = 1e-3
     internal_constraint_tolerance = 1e-10
   []
+  [cap_default_pp0] # same cap with the default pp0 = 1e-2 p_ref (test oedometer_k0)
+    type = SolidMechanicsPlasticHSCap
+    M = ${M}
+    Ks_over_Kc = ${KsKc}
+    Eur_ref = ${Eur}
+    nu_ur = 0.2
+    p_ref = 100e3
+    m = ${m}
+    friction_angle = ${phi}
+    yield_function_tolerance = 1e-3
+    internal_constraint_tolerance = 1e-10
+  []
+  inactive = cap_default_pp0
 []
 
 [Materials]
@@ -121,13 +137,9 @@ KsKc = 2.110554
     friction_angle = ${phi}
     min_confining_stress = 10e3
   []
-  [ini_stress]
-    type = ComputeEigenstrainFromInitialStress
-    initial_stress = '-${p0} 0 0  0 -${p0} 0  0 0 -${p0}'
-    eigenstrain_name = ini_stress
-  []
   [stress]
-    type = ComputeMultiPlasticityStress
+    type = ComputeMultiPlasticityStressInitial
+    initial_stress = '-${fparse K0 * sv0} 0 0  0 -${fparse K0 * sv0} 0  0 0 -${sv0}'
     plastic_models = 'hs cap'
     deactivation_scheme = safe
     ep_plastic_tolerance = 1e-10

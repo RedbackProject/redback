@@ -35,8 +35,6 @@ protected:
   };
   /// history update for the current strain increment (Eqn 7-4, 7-5)
   HistoryUpdate historyUpdate() const;
-  /// small-strain increment from the displacements at the current qp
-  RankTwoTensor strainIncrement() const;
 
   /// Hardin-Drnevich curve tau(gamma) = G0 gamma / (1 + a gamma / gamma_r) at p_ref, with the
   /// G_ur cut-off at gamma_cut
@@ -66,12 +64,8 @@ protected:
   /// virgin loading curve, gamma_r = gamma_07, for the stiffness multiplier
   const ShearCurve _virgin;
 
-  /// displacements (current and old values and gradients)
-  const unsigned int _ndisp;
-  std::vector<const VariableValue *> _disp;
-  std::vector<const VariableValue *> _disp_old;
-  std::vector<const VariableGradient *> _grad_disp;
-  std::vector<const VariableGradient *> _grad_disp_old;
+  /// strain increment of the incremental strain calculator
+  const MaterialProperty<RankTwoTensor> & _strain_increment;
 
   /// deviatoric strain history tensor H
   MaterialProperty<RankTwoTensor> & _history;

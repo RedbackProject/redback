@@ -39,7 +39,6 @@ pc0 = ${fparse p0_eff + u0} # initial total cell pressure (Pa)
     strain = SMALL
     incremental = true
     add_variables = true
-    eigenstrain_names = ini_stress
     generate_output = 'stress_xx stress_yy stress_zz strain_xx strain_yy strain_zz'
   []
 []
@@ -174,13 +173,9 @@ pc0 = ${fparse p0_eff + u0} # initial total cell pressure (Pa)
     youngs_modulus = 13e6
     poissons_ratio = 0.3
   []
-  [ini_stress] # isotropic EFFECTIVE stress p'0
-    type = ComputeEigenstrainFromInitialStress
-    initial_stress = '-${p0_eff} 0 0  0 -${p0_eff} 0  0 0 -${p0_eff}'
-    eigenstrain_name = ini_stress
-  []
   [stress]
-    type = ComputeMultiPlasticityStress
+    type = ComputeMultiPlasticityStressInitial
+    initial_stress = '-${p0_eff} 0 0  0 -${p0_eff} 0  0 0 -${p0_eff}'
     plastic_models = mc
     ep_plastic_tolerance = 1e-9
     tangent_operator = nonlinear

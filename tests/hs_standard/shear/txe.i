@@ -17,7 +17,6 @@ p0 = 300e3
     strain = SMALL
     incremental = true
     add_variables = true
-    eigenstrain_names = ini_stress
     generate_output = 'stress_xx stress_zz strain_xx strain_yy strain_zz'
   []
 []
@@ -89,13 +88,9 @@ p0 = 300e3
     friction_angle = 41
     min_confining_stress = 10e3
   []
-  [ini_stress]
-    type = ComputeEigenstrainFromInitialStress
-    initial_stress = '-${p0} 0 0  0 -${p0} 0  0 0 -${p0}'
-    eigenstrain_name = ini_stress
-  []
   [stress]
-    type = ComputeMultiPlasticityStress
+    type = ComputeMultiPlasticityStressInitial
+    initial_stress = '-${p0} 0 0  0 -${p0} 0  0 0 -${p0}'
     plastic_models = hs
     ep_plastic_tolerance = 1e-10
     tangent_operator = nonlinear

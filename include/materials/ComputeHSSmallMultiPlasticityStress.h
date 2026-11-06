@@ -5,15 +5,15 @@
 
 #pragma once
 
-#include "ComputeMultiPlasticityStress.h"
+#include "ComputeMultiPlasticityStressInitial.h"
 
 /**
- * ComputeMultiPlasticityStress with the accelerated hardening of the HSsmall model (Benz 2007,
- * Eqn 7.33-7.34): the hardening potentials of SolidMechanicsPlasticHSShear and
+ * ComputeMultiPlasticityStressInitial with the accelerated hardening of the HSsmall model (Benz
+ * 2007, Eqn 7.33-7.34): the hardening potentials of SolidMechanicsPlasticHSShear and
  * SolidMechanicsPlasticHSCap are multiplied by h_i = G_m^(1 + E_ur/E_i), with G_m the stiffness
  * multiplier of ComputeHSSmallElasticityTensor at the previous step.
  */
-class ComputeHSSmallMultiPlasticityStress : public ComputeMultiPlasticityStress
+class ComputeHSSmallMultiPlasticityStress : public ComputeMultiPlasticityStressInitial
 {
 public:
   static InputParameters validParams();

@@ -44,11 +44,10 @@ SolidMechanicsPlasticHSCap::validParams()
       "friction_angle",
       "friction_angle>=0 & friction_angle<90",
       "Effective friction angle (degrees), for the shape of q~ and the hardening law");
-  params.addRequiredRangeCheckedParam<Real>(
+  params.addRangeCheckedParam<Real>(
       "pp0",
       "pp0>0",
-      "Initial preconsolidation pressure (stress, compression positive); the initial mean "
-      "pressure for a normally consolidated state");
+      "Initial preconsolidation pressure (stress, compression positive). Default 1e-2 p_ref");
   params.addRangeCheckedParam<Real>(
       "edge_smoothing",
       "edge_smoothing>0",
@@ -72,7 +71,11 @@ SolidMechanicsPlasticHSCap::SolidMechanicsPlasticHSCap(const InputParameters & p
                       ? (getParam<Real>("Ks_over_Kc") - 1.0) * 3.0 *
                             (1.0 - 2.0 * getParam<Real>("nu_ur")) / getParam<Real>("Eur_ref")
                       : 0.0)),
-    _pp0(getParam<Real>("pp0")),
+    // Default pp0 > 0: for c = 0, B(0) = 0, so pp0 = 0 would leave no elastic domain
+    // (F = p_eq >= 0 everywhere) and zero hardening, dp_p/deps_vc = (B/B_ref)^m / H = 0
+    // (p_p stays 0 for m = 1). 1e-2 p_ref (1 kPa for p_ref = 100 kPa) is meant for tests
+    // starting from zero stress.
+    _pp0(isParamValid("pp0") ? getParam<Real>("pp0") : 1e-2 * _p_ref),
     _delta(isParamValid("edge_smoothing") ? getParam<Real>("edge_smoothing") : 1e-3 * _p_ref),
     // floor of the flow-direction denominator: bounds r as p_c -> 0, and only acts at near-tensile
     // mean stress p_c < w (1 kPa for p_ref = 100 kPa), far below the stresses of a cap loading
@@ -130,7 +133,6 @@ SolidMechanicsPlasticHSCap::preconsolidation(Real intnl) const
   {
     const Real base =
         std::pow(b0, 1.0 - _m) + (1.0 - _m) * _sin_phi * intnl / (_h_cap * std::pow(b_ref, _m));
-    // aberrant return-map iterates with very negative eps_vc: floored at p_p = -c cot(phi)
     b = base > 0.0 ? std::pow(base, 1.0 / (1.0 - _m)) : 0.0;
   }
   return (b - _c_cos_phi) / _sin_phi;
