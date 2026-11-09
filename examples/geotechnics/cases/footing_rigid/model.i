@@ -1,49 +1,6 @@
 # footing_rigid: PLAXIS 2D Tutorial 1, Case A (rigid circular footing on sand)
 # Axisymmetric (x = r, y = z up, axis x = 0), drained, Mohr-Coulomb, prescribed settlement 0.05 m.
 # Reference : total footing force ~ 588 kN at uy = -0.05 m.
-#
-# Module: Solid Mechanics only 
-#
-# Mohr-Coulomb model: SolidMechanicsPlasticMohrCoulomb in ComputeMultiPlasticityStress (the
-#   multi-surface return map usually used by the user). 
-#   - tension cut-off: SolidMechanicsPlasticTensile (Rankine), T = 0.5 kPa, tip smoother 100 Pa.
-#     It is REQUIRED with psi = 0: the MC flow potential then has no volumetric part, so a trial
-#     stress in hydrostatic tension beyond the MC apex (p = c cot(phi) = 1.7 kPa, reached near the
-#     footing edge / free surface) cannot be returned (MC alone: 'returnMap algorithm failed' at
-#     the first step). PLAXIS default is "tension cut-off on, T = 0"; T = 0 would make sigma = 0
-#     (free surface) non-admissible once smoothed, so T = 0.5 kPa (same assumption as the
-#     CappedMohrCoulomb variant; affects only a thin zone near the surface).
-#   - mc_edge_smoother = 25 deg (Lode-angle smoothing of the edges, MOOSE tests use 20-25 deg):
-#     needed in RZ, where the stress under the footing and on the axis is near triaxial
-#     compression (sigma_rr = sigma_tt), i.e. on an MC edge.
-#   - mc_tip_smoother = 300 Pa (hyperbolic apex smoothing). It must stay below c cos(phi) =
-#     866 Pa so that sigma = 0 (free surface) is admissible; its effect is negligible for the
-#     stresses under the footing (>~ 10 kPa).
-#   - psi = 0 (non-associated), no hardening.
-#   - tangent_operator = nonlinear (consistent tangent), ep_plastic_tolerance = 1e-9.
-#   - perform_finite_strain_rotations = false (small strain).
-#
-# Initial stresses (PLAXIS "K0 procedure"): K0 = 0.5 is an ASSUMPTION (PLAXIS default for MC,
-#   Jaky 1 - sin(phi) = 0.5; the tutorial keeps the default). sigma'_h = K0 sigma'_v, applied
-#   with ComputeEigenstrainFromInitialStress and balanced by the BodyForce below, so the
-#   displacements at the first step are only due to the footing.
-#   In RZ: stress_xx = rr, stress_yy = zz (vertical), stress_zz = theta-theta.
-#   MOOSE convention: tension positive, so the vertical stresses are negative.
-#
-# Water table at y = 2 m: effective stress analysis. Unit weight gamma_unsat = 17 kN/m3 above,
-#   buoyant gamma' = gamma_sat - gamma_w = 20 - 10 = 10 kN/m3 below (gamma_w = 10 kN/m3, PLAXIS
-#   default). The water table is a mesh line (mesh.py), so no element crosses the jump.
-#   sigma'_v(y) = -17e3 (4 - y)                for y >= 2
-#               = -34e3 - 10e3 (2 - y)         for y <  2
-#
-# Phases: the PLAXIS initial phase is the initial stress above; phase 1 is the ramp
-#   uy = -0.05 t on 'footing' (t: 0 -> 1), with ux = 0 (rough footing).
-#
-# Footing force: residual of the stress divergence + body force (vector tag 'ref') on disp_y,
-#   summed over the 'footing' nodes. In RZ, MOOSE integrates with 2*pi*r, so it is the total
-#   force (compare with 588 kN, not with Force-Y per radian). SidesetReaction is a cross-check.
-#   Sign: the soil pushes the footing up, the value is negative (compression); compare |F|.
-# Units: SI (m, N, Pa).
 
 [Mesh]
   [file]
@@ -75,7 +32,6 @@
   [sand]
     strain = SMALL
     incremental = true
-    eigenstrain_names = ini_stress
     extra_vector_tags = 'ref'
     generate_output = 'stress_xx stress_yy stress_zz stress_xy vonmises_stress plastic_strain_xx plastic_strain_yy plastic_strain_xy'
   []
@@ -176,13 +132,9 @@
     youngs_modulus = 13e6
     poissons_ratio = 0.3
   []
-  [ini_stress]
-    type = ComputeEigenstrainFromInitialStress
-    initial_stress = 'sh 0 0  0 sv 0  0 0 sh'
-    eigenstrain_name = ini_stress
-  []
   [stress]
-    type = ComputeMultiPlasticityStress
+    type = ComputeMultiPlasticityStressInitial
+    initial_stress = 'sh 0 0  0 sv 0  0 0 sh'
     plastic_models = 'mc tc'
     deactivation_scheme = optimized_to_safe_to_dumb # robust active-set search (2 surfaces)
     min_stepsize = 1e-3 # sub-stepping of the local return map (default 0.01)

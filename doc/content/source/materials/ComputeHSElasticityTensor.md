@@ -45,9 +45,9 @@ elasticity tensor is constant, which suits the incremental stress update of
 Euler integration of the stress dependence has a first-order error in the step size, which
 vanishes at constant $\sigma'_3$.
 
-With `ComputeEigenstrainFromInitialStress`, the old stress is zero in the first step: the initial
-stress is recovered exactly, but that step must not carry other loading, and
-`min_confining_stress` must be positive when $c = 0$.
+With [ComputeMultiPlasticityStressInitial](ComputeMultiPlasticityStressInitial.md), the initial
+stress is the old stress of the first step, so the modulus is evaluated at it from the first step.
+From a zero initial stress, `min_confining_stress` must be positive when $c = 0$.
 
 ## Example Input File Syntax
 

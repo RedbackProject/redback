@@ -249,3 +249,6 @@ src/materials/RedbackMechMaterial_MCCtest.C.hidden
 src/materials/RedbackMechMaterialCC.C_DEBUG
 .previous_test_results.json
 redback.yaml
+
+
+!examples/geotechnics/triaxial/HS-Hostun/reference.csv
