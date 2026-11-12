@@ -15,6 +15,7 @@ Extensions:
         name: Redback
         menu:
             Hardening Soil: hardening_soil/index.md
+            Shear Strength Reduction: shear_strength_reduction/index.md
     MooseDocs.extensions.appsyntax:
         executable: ${ROOT_DIR}
         remove: !include ${MOOSE_DIR}/framework/doc/remove.yml

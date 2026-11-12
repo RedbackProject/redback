@@ -1,0 +1,33 @@
+[Tests]
+  [hardening_time]
+    design = 'SolidMechanicsHardeningTime.md'
+    requirement = 'The system shall divide a cohesion and the tangent of a friction angle by the '
+                  'strength reduction factor 1 + t.'
+    type = 'CSVDiff'
+    input = 'hardening_time.i'
+    csvdiff = 'hardening_time_out.csv'
+    # f is the residual of the return map (yield_function_tolerance = 1e-6 Pa): values below
+    # abs_zero are compared as zero
+    abs_zero = 1e-5
+  []
+  [hardening_linear]
+    design = 'SolidMechanicsHardeningLinear.md'
+    requirement = 'The system shall vary a strength parameter linearly with the internal '
+                  'parameter between an initial and a residual value.'
+    type = 'CSVDiff'
+    input = 'hardening_linear.i'
+    csvdiff = 'hardening_linear_out.csv'
+    # error is the residual of the return map (yield_function_tolerance = 1e-6 Pa): values
+    # below abs_zero are compared as zero
+    abs_zero = 1e-5
+  []
+  [hardening_linear_limit]
+    design = 'SolidMechanicsHardeningLinear.md'
+    requirement = 'The system shall report an error if the internal parameter at which linear '
+                  'hardening ends is not greater than the one at which it begins.'
+    type = 'RunException'
+    input = 'hardening_linear.i'
+    cli_args = 'UserObjects/str/internal_limit=0.5e-3'
+    expect_err = 'internal_limit must be greater than internal_0'
+  []
+[]

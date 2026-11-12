@@ -10,3 +10,18 @@ is in `doc/theory/theory.pdf`.
 
 - [Hardening Soil model](hardening_soil/index.md): the Hardening Soil model and its small-strain
   extension (HSsmall), for `ComputeMultiPlasticityStress`.
+
+## Geotechnical analyses
+
+- [Shear strength reduction](shear_strength_reduction/index.md): factor of safety of a slope by
+  reduction of the Mohr-Coulomb strength, with `SolidMechanicsHardeningTime`.
+
+## Hardening models
+
+Hardening models for the strength parameters of the plastic models of
+`ComputeMultiPlasticityStress`, in addition to those of the MOOSE solid mechanics module:
+
+- [SolidMechanicsHardeningTime](SolidMechanicsHardeningTime.md): parameter divided by the strength
+  reduction factor $F = 1 + t$, for the shear strength reduction method;
+- [SolidMechanicsHardeningLinear](SolidMechanicsHardeningLinear.md): parameter varying linearly
+  with the internal parameter between an initial and a residual value.

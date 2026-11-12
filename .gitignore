@@ -252,3 +252,4 @@ redback.yaml
 
 
 !examples/geotechnics/triaxial/HS-Hostun/reference.csv
+!examples/geotechnics/cases/slope_stability/slope1.msh
