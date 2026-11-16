@@ -15,6 +15,7 @@ Extensions:
         name: Redback
         menu:
             Hardening Soil: hardening_soil/index.md
+            Modified Cam Clay: modified_cam_clay/index.md
             Shear Strength Reduction: shear_strength_reduction/index.md
     MooseDocs.extensions.appsyntax:
         executable: ${ROOT_DIR}

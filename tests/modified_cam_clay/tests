@@ -1,0 +1,70 @@
+[Tests]
+  design = 'SolidMechanicsPlasticModifiedCamClay.md'
+  [drained_nc]
+    requirement = 'The system shall compute the hardening of a normally consolidated Modified '
+                  'Cam Clay in drained triaxial compression.'
+    type = 'CSVDiff'
+    input = 'triaxial.i'
+    cli_args = 'Outputs/file_base=drained_nc'
+    csvdiff = 'drained_nc.csv'
+  []
+  [drained_oc]
+    requirement = 'The system shall compute the softening and dilation of a heavily '
+                  'overconsolidated Modified Cam Clay in drained triaxial compression.'
+    type = 'CSVDiff'
+    input = 'triaxial.i'
+    cli_args = 'p0=40e3 Outputs/file_base=drained_oc'
+    csvdiff = 'drained_oc.csv'
+  []
+  [undrained_nc]
+    requirement = 'The system shall bring a normally consolidated Modified Cam Clay to the '
+                  'critical state at constant volume.'
+    type = 'CSVDiff'
+    input = 'triaxial.i'
+    cli_args = 'BCs/inactive=Pressure Outputs/file_base=undrained_nc'
+    csvdiff = 'undrained_nc.csv'
+  []
+  [iso_compression]
+    design = 'ComputeCamClayElasticityTensor.md SolidMechanicsPlasticModifiedCamClay.md'
+    requirement = 'The system shall compute the swelling and normal compression lines of the '
+                  'Modified Cam Clay model in isotropic compression, unloading and reloading, '
+                  'with a bulk modulus proportional to the mean pressure.'
+    type = 'CSVDiff'
+    input = 'iso_compression.i'
+    csvdiff = 'iso_compression_out.csv'
+  []
+  [non_associated]
+    requirement = 'The system shall compute the Modified Cam Clay model with a non-associated '
+                  'flow rule.'
+    type = 'CSVDiff'
+    input = 'triaxial.i'
+    cli_args = 'UserObjects/mcc/CSL_non_associated=0.8 Outputs/file_base=non_associated'
+    csvdiff = 'non_associated.csv'
+  []
+  # ComputeMultiPlasticityStress assumes a constant hardening potential in its consistent tangent
+  # operator, while that of this model, the plastic volumetric strain rate, depends on the stress.
+  # The Jacobian is therefore approximate, within 3 % in these tests, and ratio_tol is set above
+  # that error.
+  [jacobian]
+    requirement = 'The system shall compute an approximate Jacobian of the Modified Cam Clay '
+                  'model.'
+    type = 'PetscJacobianTester'
+    input = 'triaxial.i'
+    cli_args = 'Executioner/end_time=0.25 Outputs/csv=false'
+    ratio_tol = 5e-2
+    difference_tol = 1e10
+    run_sim = true
+  []
+  [jacobian_non_associated]
+    requirement = 'The system shall compute an approximate Jacobian of the Modified Cam Clay '
+                  'model with a non-associated flow rule and a tensile strength that depends on '
+                  'the internal parameter.'
+    type = 'PetscJacobianTester'
+    input = 'triaxial.i'
+    cli_args = 'p0=40e3 UserObjects/mcc/CSL_non_associated=0.8 UserObjects/ts_law/value_0=10e3 '
+               'UserObjects/ts_law/rate=-5 Executioner/end_time=0.6 Outputs/csv=false'
+    ratio_tol = 5e-2
+    difference_tol = 1e10
+    run_sim = true
+  []
+[]

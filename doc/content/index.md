@@ -10,6 +10,8 @@ is in `doc/theory/theory.pdf`.
 
 - [Hardening Soil model](hardening_soil/index.md): the Hardening Soil model and its small-strain
   extension (HSsmall), for `ComputeMultiPlasticityStress`.
+- [Modified Cam Clay model](modified_cam_clay/index.md): critical state model for clays, for
+  `ComputeMultiPlasticityStress`.
 
 ## Geotechnical analyses
 
