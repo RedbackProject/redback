@@ -294,8 +294,11 @@ TemperedContactMaterial::computeCauchyStress(const RankTwoTensor & F) const
       if (_friction_model != "elastic")
       {
         const Real gamma_rate = computeTangentialStrainRate(gamma_magnitude);
+        const Real slip_velocity = computeTangentialSlipVelocity(gamma_rate, h0);
         const Real mu_eff =
-            std::max(computeFrictionCoefficient(gamma_rate, _contact_state_variable_old[_qp]), 0.0);
+            std::max(computeFrictionCoefficient(
+                         slip_velocity, _contact_state_variable_old[_qp]),
+                     0.0);
         const Point traction = sigma * n;
         const Real sigma_n = std::max(-(traction * n), 0.0);
         tau = std::min(tau_trial, mu_eff * sigma_n);
@@ -359,10 +362,12 @@ TemperedContactMaterial::computeQpProperties()
       directional ? computeCurrentPenaltyStiffness(_k_t, penalty_height, relative_height) : 0.0;
   _contact_tangential_strain[_qp] = 0.0;
   _contact_tangential_strain_rate[_qp] = 0.0;
+  _contact_tangential_slip_rate[_qp] = 0.0;
   _contact_tangential_stress[_qp] = 0.0;
   _contact_friction_coefficient[_qp] = 0.0;
   _contact_sliding[_qp] = 0.0;
   _contact_state_variable[_qp] = _contact_state_variable_old[_qp];
+  _contact_cumulative_slip[_qp] = _contact_cumulative_slip_old[_qp];
   _biot_coefficient[_qp] = 0.0;
   _mixture_gravity_term[_qp] = RealVectorValue(0.0, 0.0, 0.0);
 
@@ -391,6 +396,7 @@ TemperedContactMaterial::computeQpProperties()
     const Point gamma = computeReferenceTangentialStrainVector(C, N0);
     const Real gamma_magnitude = gamma.norm();
     const Real gamma_rate = computeTangentialStrainRate(gamma_magnitude);
+    const Real slip_velocity = computeTangentialSlipVelocity(gamma_rate, h0);
 
     _J4[_qp] = J4;
     _lambda_n[_qp] = lambda_n;
@@ -401,6 +407,7 @@ TemperedContactMaterial::computeQpProperties()
     _h0_current[_qp] = h0;
     _contact_tangential_strain[_qp] = gamma_magnitude;
     _contact_tangential_strain_rate[_qp] = gamma_rate;
+    _contact_tangential_slip_rate[_qp] = slip_velocity;
 
     if (_friction_model != "none" && _closure[_qp] > 0.0)
     {
@@ -409,7 +416,7 @@ TemperedContactMaterial::computeQpProperties()
       if (_friction_model != "elastic")
       {
         const Real mu_eff = std::max(
-            computeFrictionCoefficient(gamma_rate, _contact_state_variable_old[_qp]), 0.0);
+            computeFrictionCoefficient(slip_velocity, _contact_state_variable_old[_qp]), 0.0);
         const Point n = computeCurrentNormal(F, N0);
         const RankTwoTensor stress = computeCauchyStress(F);
         const Real sigma_n = std::max(-((stress * n) * n), 0.0);
@@ -424,10 +431,10 @@ TemperedContactMaterial::computeQpProperties()
       _contact_tangential_stress[_qp] = tau;
       if (_friction_model == "rate-and-state" && _dt > 0.0)
       {
-        const Real rate = std::max(std::abs(gamma_rate), 1e-16);
-        const Real theta_old = std::max(_contact_state_variable_old[_qp], 1e-16);
         _contact_state_variable[_qp] =
-            std::max(theta_old + _dt * (1.0 - rate * theta_old / _rate_state_dc), 1e-16);
+            computeUpdatedRateStateVariable(_contact_state_variable_old[_qp], slip_velocity);
+        _contact_cumulative_slip[_qp] =
+            _contact_cumulative_slip_old[_qp] + slip_velocity * _dt;
       }
     }
   }
@@ -442,4 +449,70 @@ TemperedContactMaterial::computeQpProperties()
           tangent_norm_squared +=
               _Jacobian_mult[_qp](i, j, k, l) * _Jacobian_mult[_qp](i, j, k, l);
   _contact_constitutive_tangent_norm[_qp] = std::sqrt(tangent_norm_squared);
+}
+
+Real
+TemperedContactMaterial::currentPenaltyDerivative(Real, Real, Real) const
+{
+  return 0.0;
+}
+
+RankFourTensor
+TemperedContactMaterial::computeNumericalTangent(const RankTwoTensor & F) const
+{
+  if (_friction_model != "none")
+    return ContactMaterial::computeNumericalTangent(F);
+  // Exact d sigma / d F avoids cancellation and unilateral-branch crossing
+  // when a reference reset imports closures near machine precision.
+  const Real J = F.det();
+  if (!std::isfinite(J) || J <= 0.0)
+    mooseException("TemperedContactMaterial: invalid det(F) in frictionless tangent.");
+  const auto inverse = F.inverse();
+  const auto topology = classifyTemperedTopology();
+  const bool directional = usesDirectionalResponse(topology.topology);
+  const Real q0 = initialClosure();
+  Point FN, n;
+  FN.zero();
+  n.zero();
+  Real stretch = J;
+  if (directional)
+  {
+    for (unsigned i = 0; i < _dim; ++i)
+      for (unsigned j = 0; j < _dim; ++j)
+        FN(i) += F(i,j) * topology.normal(j);
+    stretch = std::sqrt(std::max(FN * FN, 1e-16));
+    n = computeCurrentNormal(F, topology.normal);
+  }
+  const Real relative = directional ? stretch : std::pow(J, 1.0 / _dim);
+  const Real h0 = directional ? computeElementHeight(topology.normal) : _current_elem->hmin();
+  const Real modulus = computeCurrentPenaltyStiffness(_k_n, h0, relative);
+  const Real dmodulus = currentPenaltyDerivative(_k_n, h0, relative);
+  const Real raw_closure = q0 + (1.0-q0)*(1.0-stretch);
+  const Real closure = std::max(raw_closure, 0.0);
+  const Real active = raw_closure > 0.0 ? 1.0 : (raw_closure < 0.0 ? 0.0 : 0.5);
+  RankFourTensor tangent;
+  tangent.zero();
+  for (unsigned k = 0; k < _dim; ++k)
+    for (unsigned l = 0; l < _dim; ++l)
+    {
+      const Real dstretch = directional ? FN(k)*topology.normal(l)/stretch : J*inverse(l,k);
+      const Real drelative = directional ? dstretch : relative*inverse(l,k)/_dim;
+      const Real pressure = modulus*closure;
+      const Real dpressure = dmodulus*drelative*closure-modulus*active*(1.0-q0)*dstretch;
+      Real projection = 0.0;
+      if (directional)
+        for (unsigned a = 0; a < _dim; ++a)
+          projection += n(a)*inverse(l,a);
+      for (unsigned i = 0; i < _dim; ++i)
+        for (unsigned j = 0; j < _dim; ++j)
+          if (directional)
+          {
+            const Real dni = -n(k)*(inverse(l,i)-n(i)*projection);
+            const Real dnj = -n(k)*(inverse(l,j)-n(j)*projection);
+            tangent(i,j,k,l) = -dpressure*n(i)*n(j)-pressure*(dni*n(j)+n(i)*dnj);
+          }
+          else
+            tangent(i,j,k,l) = i == j ? -dpressure : 0.0;
+    }
+  return tangent;
 }

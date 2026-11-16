@@ -1,0 +1,49 @@
+[Tests]
+  [continuation]
+    type = RunCommand
+    command = 'python3 verify_continuation.py ../../redback-opt'
+    requirement = 'Imported small-strain J2 history reproduces uninterrupted perfect-plastic and hardening loading, unloading, and reverse yielding.'
+  []
+  [reject_tensor_size]
+    type = RunException
+    input = continuation.i
+    cli_args = 'Materials/stress/initial_stress="0 0"'
+    expect_err = 'zero or nine functions'
+    requirement = 'Imported tensor functions must define all nine components.'
+  []
+  [reject_negative_accumulation]
+    type = RunException
+    input = continuation.i
+    cli_args = 'Materials/stress/initial_eqv_plastic_strain=-1'
+    expect_err = 'finite and nonnegative'
+    requirement = 'Accumulated J2 plastic strain cannot be negative.'
+  []
+  [reject_inconsistent_elastic_state]
+    type = RunException
+    input = continuation.i
+    cli_args = 'Materials/stress/initial_elastic_strain=".001 0 0 0 0 0 0 0 0"'
+    expect_err = 'inconsistent with elasticity_tensor'
+    requirement = 'Imported stress must match the elastic strain and elasticity tensor.'
+  []
+  [reject_missing_displacement]
+    type = RunException
+    input = continuation.i
+    cli_args = 'Materials/strain/initial_total_strain=".001 0 0 0 0 0 0 0 0"'
+    expect_err = 'does not match restored displacement ICs'
+    requirement = 'Original-reference history requires compatible restored displacement initial conditions.'
+  []
+  [reject_inadmissible_stress]
+    type = RunException
+    input = continuation.i
+    cli_args = 'Materials/stress/initial_stress="1 0 0 0 0 0 0 0 0"'
+    expect_err = 'outside the J2 yield surface'
+    requirement = 'Initialization must reject an inadmissible J2 state rather than relax it silently.'
+  []
+  [reject_nonzero_reset_gradient]
+    type = RunException
+    input = continuation.i
+    cli_args = 'Materials/strain/reset_reference=true Functions/initial_x/expression=".001*x"'
+    expect_err = 'requires zero initial displacement gradients'
+    requirement = 'Reference-reset import rejects nonzero incremental displacement gradients.'
+  []
+[]

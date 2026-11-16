@@ -92,4 +92,10 @@
     difference_tol = .1
     requirement = 'Height-dependent initialized contact differentiates stress, geometry and evolving tempering.'
   []
+  [tiny_nonlinear_warm_start]
+    type = RunApp
+    input = jacobian.i
+    cli_args = 'Materials/contact/type=TemperedNonlinContactMaterial Materials/contact/reference_element_height=2 Materials/contact/height_stiffening_exponent=3 Materials/contact/initial_contact_closure=1e-12 Functions/ux/expression=0 Functions/uy/expression=0 Functions/uz/expression=0'
+    requirement = 'Tiny frictionless imported closures must not fail numerical tangent initialization at the unilateral transition.'
+  []
 []

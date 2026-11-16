@@ -25,6 +25,7 @@ public:
   TemperedNonlinContactMaterial(const InputParameters & parameters);
 
 protected:
+  Real currentPenaltyDerivative(Real penalty, Real h0, Real relative_height) const override;
   virtual Real computePenaltyStiffness(const Real penalty_scale, const Real h0) const override;
   virtual Real computeCurrentPenaltyStiffness(const Real penalty_scale,
                                               const Real h0,

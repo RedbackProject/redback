@@ -34,6 +34,8 @@ protected:
 
   virtual void computeQpProperties() override;
   virtual RankTwoTensor computeCauchyStress(const RankTwoTensor & F) const override;
+  RankFourTensor computeNumericalTangent(const RankTwoTensor & F) const override;
+  virtual Real currentPenaltyDerivative(Real penalty, Real h0, Real relative_height) const;
   virtual Real computePenaltyStiffness(const Real penalty_scale, const Real h0) const override;
   virtual Real computeCurrentPenaltyStiffness(const Real penalty_scale,
                                               const Real h0,

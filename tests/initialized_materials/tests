@@ -1,0 +1,7 @@
+[Tests]
+  [history]
+    type = RunCommand
+    command = 'python3 verify_history.py ../../redback-opt'
+    requirement = 'Elastic, J2, and Drucker-Prager models shall preserve stress, strain, plastic internal variables and optional local or nonlocal damage, including complete damage, through history import and reject invalid states.'
+  []
+[]

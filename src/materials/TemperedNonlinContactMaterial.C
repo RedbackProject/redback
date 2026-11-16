@@ -65,3 +65,24 @@ TemperedNonlinContactMaterial::computeCurrentPenaltyStiffness(
   return std::min(scaled_modulus,
                   _max_penalty_to_bulk_ratio * _neighbor_youngs_modulus);
 }
+
+Real
+TemperedNonlinContactMaterial::currentPenaltyDerivative(
+    Real penalty, Real h0, Real relative_height) const
+{
+  const Real height = h0 * std::max(relative_height, 1e-12);
+  if (height > _reference_element_height || height <= 1e-12 || relative_height <= 1e-12)
+    return 0.0;
+  const Real uncapped = penalty * std::pow(_reference_element_height / height,
+                                          _height_stiffening_exponent);
+  const Real cap = _max_penalty_to_bulk_ratio * _neighbor_youngs_modulus;
+  if (_max_penalty_to_bulk_ratio > 0.0 && uncapped > cap)
+    return 0.0;
+  Real derivative = -_height_stiffening_exponent * uncapped / relative_height;
+  // Midpoint generalized derivatives agree with symmetric differences at kinks.
+  if (height == _reference_element_height)
+    derivative *= 0.5;
+  if (_max_penalty_to_bulk_ratio > 0.0 && uncapped == cap)
+    derivative *= 0.5;
+  return derivative;
+}

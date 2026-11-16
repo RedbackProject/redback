@@ -1,5 +1,6 @@
 #include "ContactMaterial.h"
 
+#include "Function.h"
 #include "libmesh/elem.h"
 
 #include <cmath>
@@ -54,17 +55,30 @@ ContactMaterial::validParams()
                         "Static friction coefficient for rate-dependent friction");
   params.addParam<Real>("friction_coefficient_dynamic",
                         "Dynamic friction coefficient for rate-dependent friction");
+  params.addParam<Real>("friction_reference_velocity",
+                        "Reference physical tangential slip velocity for rate-dependent friction");
   params.addParam<Real>("friction_reference_strain_rate",
                         1e-12,
-                        "Reference tangential strain rate for rate-dependent friction");
+                        "Deprecated alias for friction_reference_velocity.");
+  MooseEnum rate_state_evolution("aging slip", "aging");
+  params.addParam<MooseEnum>("rate_state_evolution",
+                             rate_state_evolution,
+                             "Rate-and-state state evolution law: aging or slip.");
   params.addParam<Real>("rate_state_a", 0.0, "Direct-effect coefficient for rate-and-state friction");
   params.addParam<Real>("rate_state_b", 0.0, "Evolution-effect coefficient for rate-and-state friction");
   params.addParam<Real>("rate_state_dc",
                         1.0,
-                        "Critical slip distance/strain scale for rate-and-state friction");
+                        "Critical slip distance for rate-and-state friction");
   params.addParam<Real>("rate_state_state_initial",
                         "Initial state variable for rate-and-state friction. Defaults to "
-                        "rate_state_dc / friction_reference_strain_rate.");
+                        "rate_state_dc / friction_reference_velocity.");
+  params.addParam<Real>("cumulative_slip_initial",
+                        0.0,
+                        "Initial cumulative physical slip for rate-and-state friction.");
+  params.addParam<FunctionName>("initial_rate_state_variable",
+                                "Function defining the initial rate-and-state variable.");
+  params.addParam<FunctionName>("initial_cumulative_slip",
+                                "Function defining cumulative slip at initialization.");
 
   params.addParam<Real>(
       "tangent_perturbation", 1e-8, "Perturbation size for numerical tangent calculation");
@@ -88,6 +102,7 @@ ContactMaterial::ContactMaterial(const InputParameters & parameters)
     _h0_method(getParam<MooseEnum>("h0_method")),
     _contact_measure(getParam<MooseEnum>("contact_measure")),
     _friction_model(getParam<MooseEnum>("friction_model")),
+    _rate_state_evolution(getParam<MooseEnum>("rate_state_evolution")),
     _friction_coefficient(getParam<Real>("friction_coefficient")),
     _friction_coefficient_static(isParamValid("friction_coefficient_static")
                                      ? getParam<Real>("friction_coefficient_static")
@@ -95,7 +110,9 @@ ContactMaterial::ContactMaterial(const InputParameters & parameters)
     _friction_coefficient_dynamic(isParamValid("friction_coefficient_dynamic")
                                       ? getParam<Real>("friction_coefficient_dynamic")
                                       : _friction_coefficient),
-    _friction_reference_strain_rate(getParam<Real>("friction_reference_strain_rate")),
+    _friction_reference_velocity(isParamValid("friction_reference_velocity")
+                                     ? getParam<Real>("friction_reference_velocity")
+                                     : getParam<Real>("friction_reference_strain_rate")),
     _rate_state_a(getParam<Real>("rate_state_a")),
     _rate_state_b(getParam<Real>("rate_state_b")),
     _rate_state_dc(getParam<Real>("rate_state_dc")),
@@ -103,7 +120,17 @@ ContactMaterial::ContactMaterial(const InputParameters & parameters)
         isParamValid("rate_state_state_initial")
             ? getParam<Real>("rate_state_state_initial")
             : getParam<Real>("rate_state_dc") /
-                  std::max(getParam<Real>("friction_reference_strain_rate"), 1e-16)),
+                  std::max(isParamValid("friction_reference_velocity")
+                               ? getParam<Real>("friction_reference_velocity")
+                               : getParam<Real>("friction_reference_strain_rate"),
+                           1e-16)),
+    _cumulative_slip_initial(getParam<Real>("cumulative_slip_initial")),
+    _initial_rate_state_variable(isParamValid("initial_rate_state_variable")
+                                     ? &getFunction("initial_rate_state_variable")
+                                     : nullptr),
+    _initial_cumulative_slip(isParamValid("initial_cumulative_slip")
+                                 ? &getFunction("initial_cumulative_slip")
+                                 : nullptr),
     _tangent_perturbation(getParam<Real>("tangent_perturbation")),
     _stress(declareProperty<RankTwoTensor>("stress")),
     _Jacobian_mult(declareProperty<RankFourTensor>("Jacobian_mult")),
@@ -126,11 +153,14 @@ ContactMaterial::ContactMaterial(const InputParameters & parameters)
     _contact_tangential_strain(declareProperty<Real>("contact_tangential_strain")),
     _contact_tangential_strain_old(getMaterialPropertyOld<Real>("contact_tangential_strain")),
     _contact_tangential_strain_rate(declareProperty<Real>("contact_tangential_strain_rate")),
+    _contact_tangential_slip_rate(declareProperty<Real>("contact_tangential_slip_rate")),
     _contact_tangential_stress(declareProperty<Real>("contact_tangential_stress")),
     _contact_friction_coefficient(declareProperty<Real>("contact_friction_coefficient")),
     _contact_sliding(declareProperty<Real>("contact_sliding")),
     _contact_state_variable(declareProperty<Real>("contact_state_variable")),
-    _contact_state_variable_old(getMaterialPropertyOld<Real>("contact_state_variable"))
+    _contact_state_variable_old(getMaterialPropertyOld<Real>("contact_state_variable")),
+    _contact_cumulative_slip(declareProperty<Real>("contact_cumulative_slip")),
+    _contact_cumulative_slip_old(getMaterialPropertyOld<Real>("contact_cumulative_slip"))
 {
   if (_k_n < 0.0)
     mooseError("ContactMaterial: k_n must be non-negative.");
@@ -141,10 +171,16 @@ ContactMaterial::ContactMaterial(const InputParameters & parameters)
   if (_max_penalty_to_bulk_ratio > 0.0 && _neighbor_youngs_modulus <= 0.0)
     mooseError("ContactMaterial: neighbor_youngs_modulus must be positive when "
                "max_penalty_to_bulk_ratio is enabled.");
-  if (_friction_reference_strain_rate <= 0.0)
-    mooseError("ContactMaterial: friction_reference_strain_rate must be positive.");
+  if (_friction_reference_velocity <= 0.0)
+    mooseError("ContactMaterial: friction_reference_velocity must be positive.");
   if (_rate_state_dc <= 0.0)
     mooseError("ContactMaterial: rate_state_dc must be positive.");
+  if (!std::isfinite(_cumulative_slip_initial) || _cumulative_slip_initial < 0.0)
+    mooseError("ContactMaterial: cumulative_slip_initial must be finite and nonnegative.");
+  if ((_initial_rate_state_variable || _initial_cumulative_slip) &&
+      _friction_model != "rate-and-state")
+    mooseError("ContactMaterial: rate-and-state initialization functions require "
+               "friction_model = rate-and-state.");
 }
 
 Real
@@ -166,7 +202,18 @@ ContactMaterial::initQpStatefulProperties()
   _contact_tangential_stress[_qp] = 0.0;
   _contact_friction_coefficient[_qp] = 0.0;
   _contact_sliding[_qp] = 0.0;
-  _contact_state_variable[_qp] = _rate_state_state_initial;
+  const Point centroid = _current_elem->vertex_average();
+  _contact_state_variable[_qp] =
+      _initial_rate_state_variable
+          ? _initial_rate_state_variable->value(_t, centroid)
+          : _rate_state_state_initial;
+  _contact_cumulative_slip[_qp] =
+      _initial_cumulative_slip ? _initial_cumulative_slip->value(_t, centroid)
+                               : _cumulative_slip_initial;
+  if (!std::isfinite(_contact_state_variable[_qp]) || _contact_state_variable[_qp] <= 0.0)
+    mooseError("ContactMaterial: initial rate-and-state variable must be finite and positive.");
+  if (!std::isfinite(_contact_cumulative_slip[_qp]) || _contact_cumulative_slip[_qp] < 0.0)
+    mooseError("ContactMaterial: initial cumulative slip must be finite and nonnegative.");
 }
 
 RankTwoTensor
@@ -464,28 +511,61 @@ ContactMaterial::computeTangentialStrainRate(const Real gamma_t) const
 }
 
 Real
-ContactMaterial::computeFrictionCoefficient(const Real tangential_strain_rate,
+ContactMaterial::computeTangentialSlipVelocity(const Real tangential_strain_rate,
+                                              const Real h0) const
+{
+  return std::abs(tangential_strain_rate) * h0;
+}
+
+Real
+ContactMaterial::computeFrictionCoefficient(const Real slip_velocity,
                                             const Real state_variable) const
 {
   if (_friction_model == "rate-independent")
     return _friction_coefficient;
 
-  const Real rate = std::max(std::abs(tangential_strain_rate), 1e-16);
-  const Real rate_ref = std::max(_friction_reference_strain_rate, 1e-16);
+  const Real velocity = std::max(std::abs(slip_velocity), 1e-16);
+  const Real velocity_ref = std::max(_friction_reference_velocity, 1e-16);
 
   if (_friction_model == "rate-dependent")
     return _friction_coefficient_dynamic +
            (_friction_coefficient_static - _friction_coefficient_dynamic) *
-               std::exp(-rate / rate_ref);
+               std::exp(-velocity / velocity_ref);
 
   if (_friction_model == "rate-and-state")
   {
     const Real theta = std::max(state_variable, 1e-16);
-    return _friction_coefficient + _rate_state_a * std::log(rate / rate_ref) +
-           _rate_state_b * std::log(theta * rate_ref / _rate_state_dc);
+    return _friction_coefficient + _rate_state_a * std::log(velocity / velocity_ref) +
+           _rate_state_b * std::log(theta * velocity_ref / _rate_state_dc);
   }
 
   return 0.0;
+}
+
+Real
+ContactMaterial::computeUpdatedRateStateVariable(const Real state_variable,
+                                                 const Real slip_velocity) const
+{
+  const Real theta_old = std::max(state_variable, 1e-16);
+  if (_dt <= 0.0)
+    return theta_old;
+
+  Real theta_new = theta_old;
+  if (_rate_state_evolution == "aging")
+    theta_new = (theta_old + _dt) / (1.0 + _dt * slip_velocity / _rate_state_dc);
+  else if (_rate_state_evolution == "slip" && slip_velocity > 0.0)
+  {
+    const Real x_old = std::max(slip_velocity * theta_old / _rate_state_dc, 1e-300);
+    theta_new = (_rate_state_dc / slip_velocity) *
+                std::exp(std::exp(-slip_velocity * _dt / _rate_state_dc) * std::log(x_old));
+  }
+
+  if (!std::isfinite(theta_new) || theta_new <= 0.0)
+    mooseError("ContactMaterial: rate-and-state evolution produced an invalid state "
+               "variable in element ",
+               _current_elem->id(),
+               ".");
+  return theta_new;
 }
 
 RankTwoTensor
@@ -599,10 +679,11 @@ ContactMaterial::computeCauchyStress(const RankTwoTensor & F) const
     const Point S0 = computeTangent(N0);
     const Real gamma_t = computeReferenceTangentialStrain(C, N0, S0);
     const Real gamma_t_rate = computeTangentialStrainRate(gamma_t);
+    const Real slip_velocity = computeTangentialSlipVelocity(gamma_t_rate, h0);
     const Real mu_eff = _friction_model == "elastic"
                             ? 0.0
                             : std::max(computeFrictionCoefficient(
-                                           gamma_t_rate, _contact_state_variable_old[_qp]),
+                                           slip_velocity, _contact_state_variable_old[_qp]),
                                        0.0);
 
     const Point n = computeCurrentNormal(F, N0);
@@ -726,10 +807,12 @@ ContactMaterial::computeQpProperties()
     _contact_tangential_penalty_stiffness[_qp] = 0.0;
     _contact_tangential_strain[_qp] = 0.0;
     _contact_tangential_strain_rate[_qp] = 0.0;
+    _contact_tangential_slip_rate[_qp] = 0.0;
     _contact_tangential_stress[_qp] = 0.0;
     _contact_friction_coefficient[_qp] = 0.0;
     _contact_sliding[_qp] = 0.0;
     _contact_state_variable[_qp] = _contact_state_variable_old[_qp];
+    _contact_cumulative_slip[_qp] = _contact_cumulative_slip_old[_qp];
     _stress[_qp] = computeEmbeddedCauchyStress(F);
     _Jacobian_mult[_qp] = computeNumericalTangent(F);
     Real tangent_norm_squared = 0.0;
@@ -764,6 +847,7 @@ ContactMaterial::computeQpProperties()
   const Point S0 = computeTangent(N0);
   const Real gamma_t = computeReferenceTangentialStrain(C, N0, S0);
   const Real gamma_t_rate = computeTangentialStrainRate(gamma_t);
+  const Real slip_velocity = computeTangentialSlipVelocity(gamma_t_rate, h0);
 
   _J4[_qp] = J4;
   _lambda_n[_qp] = lambda_n;
@@ -776,10 +860,12 @@ ContactMaterial::computeQpProperties()
   _contact_tangential_penalty_stiffness[_qp] = computePenaltyStiffness(_k_t, h0);
   _contact_tangential_strain[_qp] = gamma_t;
   _contact_tangential_strain_rate[_qp] = gamma_t_rate;
+  _contact_tangential_slip_rate[_qp] = slip_velocity;
   _contact_tangential_stress[_qp] = 0.0;
   _contact_friction_coefficient[_qp] = 0.0;
   _contact_sliding[_qp] = 0.0;
   _contact_state_variable[_qp] = _contact_state_variable_old[_qp];
+  _contact_cumulative_slip[_qp] = _contact_cumulative_slip_old[_qp];
 
   _stress[_qp] = computeCauchyStress(F);
   _Jacobian_mult[_qp] = computeNumericalTangent(F);
@@ -797,7 +883,7 @@ ContactMaterial::computeQpProperties()
     const Real mu_eff = _friction_model == "elastic"
                             ? 0.0
                             : std::max(computeFrictionCoefficient(
-                                           gamma_t_rate, _contact_state_variable_old[_qp]),
+                                           slip_velocity, _contact_state_variable_old[_qp]),
                                        0.0);
     const Point n = computeCurrentNormal(F, N0);
     const Point traction = _stress[_qp] * n;
@@ -817,10 +903,10 @@ ContactMaterial::computeQpProperties()
 
     if (_friction_model == "rate-and-state" && _dt > 0.0)
     {
-      const Real rate = std::max(std::abs(gamma_t_rate), 1e-16);
-      const Real theta_old = std::max(_contact_state_variable_old[_qp], 1e-16);
       _contact_state_variable[_qp] =
-          std::max(theta_old + _dt * (1.0 - rate * theta_old / _rate_state_dc), 1e-16);
+          computeUpdatedRateStateVariable(_contact_state_variable_old[_qp], slip_velocity);
+      _contact_cumulative_slip[_qp] =
+          _contact_cumulative_slip_old[_qp] + slip_velocity * _dt;
     }
   }
 
