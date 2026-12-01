@@ -17,6 +17,9 @@ is in `doc/theory/theory.pdf`.
 
 - [Shear strength reduction](shear_strength_reduction/index.md): factor of safety of a slope by
   reduction of the Mohr-Coulomb strength, with `SolidMechanicsHardeningTime`.
+- [Particle Finite Element Method](pfem/index.md): large-deformation analyses, such as the
+  collapse of a soil column, by remeshing the particles of the soil at every step and transferring
+  the state to the new mesh.
 
 ## Hardening models
 
